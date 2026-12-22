@@ -83,5 +83,6 @@ node scripts/serve.mjs               # dist/ unter http://localhost:4173/dtime/ 
 
 - `src/core` enthält die gesamte Berechnung ohne Oberfläche, `src/data` die Speicherung in IndexedDB, `src/ui` die Oberfläche und `src/pdf` den Stundennachweis.
 - Neue Datenbankversionen werden in `src/data/db.ts` an `MIGRATIONS` angehängt. Bestehende Schritte nie ändern.
+- `node scripts/live-check.mjs https://<name>.github.io/<repo>/` prüft die veröffentlichte Seite, auch ohne Netz (nutzt Edge).
 - Mit `DTIME_CHANNEL=msedge` nutzen die Abläufe das installierte Edge statt des heruntergeladenen Chromium.
 - Schrift: [Barlow](https://github.com/jpt/barlow), SIL Open Font License, siehe `src/fonts/LICENSE-Barlow.txt`.

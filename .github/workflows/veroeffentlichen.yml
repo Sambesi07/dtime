@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Ein neuer Stand bricht ältere Läufe ab, damit keiner davon später eine alte Version veröffentlicht
+concurrency:
+  group: dtime
+  cancel-in-progress: true
+
 jobs:
   bauen:
     name: Logik testen und bauen
@@ -64,9 +69,6 @@ jobs:
   veroeffentlichen:
     name: Auf GitHub Pages veröffentlichen
     needs: [bauen, ablaeufe]
-    concurrency:
-      group: pages
-      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       pages: write
