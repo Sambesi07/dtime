@@ -26,6 +26,7 @@ export async function open(page: Page, date: string, time: string): Promise<void
   await page.clock.install({ time: at(date, time) });
   await page.goto('./');
   await page.getByRole('button', { name: 'Verstanden' }).click();
+  await expect(page.locator('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
 }
 

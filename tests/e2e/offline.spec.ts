@@ -35,6 +35,7 @@ test('Offline: neu öffnen, Start, Pause, Neustart des Browsers, Stopp, speicher
   const supported = await installed(page);
   test.skip(!supported, 'Dieser Testbrowser unterstützt keine Service Worker');
   await button(page, 'Verstanden').click();
+  await expect(page.locator('dialog')).toHaveCount(0); // schließt erst, wenn gespeichert ist
   await server.stop();
   await ctx.setOffline(true);
 
@@ -75,6 +76,7 @@ test('Update wird angezeigt, erst auf Tipp geladen und behält Daten', async ({ 
   await page.goto(server.url);
   test.skip(!(await installed(page)), 'Dieser Testbrowser unterstützt keine Service Worker');
   await button(page, 'Verstanden').click();
+  await expect(page.locator('dialog')).toHaveCount(0); // schließt erst, wenn gespeichert ist
   await button(page, 'Start').click();
   await expect(button(page, 'Stopp')).toBeVisible();
   await expect(page.getByText('Neue Version verfügbar')).toHaveCount(0);
