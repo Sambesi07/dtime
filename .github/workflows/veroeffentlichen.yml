@@ -30,13 +30,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # WebKit auf macOS ist Safari auf dem iPhone am ähnlichsten
-          - browser: webkit
-            os: macos-latest
-          - browser: chromium
-            os: ubuntu-latest
-    runs-on: ${{ matrix.os }}
+        browser: [webkit, chromium]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -48,6 +43,23 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npx playwright test --project=${{ matrix.browser }}
+
+  mac:
+    # Kommt Safari auf dem iPhone am nächsten. Mac-Rechner sind bei GitHub oft lange belegt,
+    # deshalb hält dieser zusätzliche Lauf die Veröffentlichung nicht auf.
+    name: Zusatzprüfung in WebKit auf macOS
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install webkit
+      - run: npx playwright test --project=webkit
 
   veroeffentlichen:
     name: Auf GitHub Pages veröffentlichen
