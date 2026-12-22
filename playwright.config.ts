@@ -11,7 +11,7 @@ export default defineConfig({
   workers: process.env.CI ? 2 : 4,
   timeout: process.env.CI ? 60_000 : 25_000,
   expect: { timeout: process.env.CI ? 15_000 : 5_000 },
-  reporter: 'list',
+  reporter: process.env.CI ? [['list'], ['github']] : 'list',
   use: { ...iphone, locale: 'de-DE', baseURL: 'http://localhost:4317/dtime/', trace: 'off', actionTimeout: process.env.CI ? 15_000 : 5_000 },
   webServer: { command: 'node scripts/serve.mjs 4317', url: 'http://localhost:4317/dtime/', reuseExistingServer: true },
   projects: [

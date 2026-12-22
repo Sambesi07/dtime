@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   bauen:
     name: Logik testen und bauen
@@ -56,6 +52,9 @@ jobs:
   veroeffentlichen:
     name: Auf GitHub Pages veröffentlichen
     needs: [bauen, ablaeufe]
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       pages: write
