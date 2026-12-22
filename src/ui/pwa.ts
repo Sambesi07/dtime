@@ -10,24 +10,26 @@ const setReady = () => {
   for (const fn of listeners) fn();
 };
 
+/**
+ * Ein Update liegt nur vor, wenn schon eine andere Version aktiv ist. Bei der ersten Einrichtung ist das nie so.
+ * Auf `controller` ist dafür kein Verlass: Safari setzt ihn teils früher, als es die Ereignisse meldet.
+ */
 function watch(reg: ServiceWorkerRegistration): void {
-  if (reg.waiting && navigator.serviceWorker.controller) setReady();
+  if (reg.waiting && reg.active) setReady();
   reg.addEventListener('updatefound', () => {
     const sw = reg.installing;
-    sw?.addEventListener('statechange', () => {
-      if (sw.state === 'installed' && navigator.serviceWorker.controller) setReady();
+    if (!sw || !reg.active) return;
+    sw.addEventListener('statechange', () => {
+      if (sw.state === 'installed') setReady();
     });
   });
 }
 
 export async function registerWorker(): Promise<void> {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
-  let controlled = !!navigator.serviceWorker.controller;
+  // In einem anderen Fenster aktualisiert: hier bleibt der Hinweis stehen, nichts wird unterbrochen
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (accepted) location.reload();
-    // In einem anderen Fenster aktualisiert: hier nur anbieten, nicht unterbrechen
-    else if (controlled) setReady();
-    controlled = true;
   });
   registration = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' });
   watch(registration);
