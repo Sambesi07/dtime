@@ -23,6 +23,21 @@ const canShare = (file: File): boolean => {
   }
 };
 
+/**
+ * Öffnet das Teilen-Menü sofort. Muss direkt im Tipp aufgerufen werden, sonst sperrt iOS es.
+ * 'fallback': Dieses Gerät kann die Datei nicht teilen, dann hilft das Fenster mit „Herunterladen“.
+ */
+export async function shareNow({ file, onDelivered }: Ready): Promise<'done' | 'cancelled' | 'fallback'> {
+  if (!canShare(file)) return 'fallback';
+  try {
+    await navigator.share({ files: [file] });
+  } catch (e) {
+    return (e as Error).name === 'AbortError' ? 'cancelled' : 'fallback';
+  }
+  onDelivered?.();
+  return 'done';
+}
+
 export function ShareSheet({ ready, onClose }: { ready: Ready; onClose: () => void }) {
   const { file, title, hint, onDelivered } = ready;
   const [busy, setBusy] = useState(false);

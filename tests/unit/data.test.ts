@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { evaluate, planAbsence, totals } from '../../src/core/calc';
-import { mergeBackup, parseBackup, toBackup } from '../../src/core/backup';
+import { backupDue, mergeBackup, parseBackup, snoozeUntil, toBackup } from '../../src/core/backup';
 import { parseTags, toBlockDraft, type BlockDraft, type DayDraft } from '../../src/core/draft';
 import { allTimesCsv, fileSafe, monthReport, reportCsv, yearReport } from '../../src/core/report';
 import { clock, dateOf, toUtc } from '../../src/core/time';
@@ -298,6 +298,23 @@ describe('Exporte', () => {
 
 it('frische Daten sind gültig', () => {
   expect(() => parseBackup(toBackup(freshData(1), 1))).not.toThrow();
+});
+
+describe('Erinnerung an die Sicherung', () => {
+  it('fällig ohne Sicherung oder nach mehr als 7 Tagen, „Später“ gilt bis Mitternacht', async () => {
+    const now = () => Date.now();
+    expect(backupDue(s(), now())).toBe(false);
+    await store.saveDay('2026-06-01', draft({ kind: 'krank' }));
+    expect(backupDue(s(), now())).toBe(true);
+    await store.saveMeta({ backupSnoozedUntil: snoozeUntil(now()) });
+    expect(backupDue(s(), toUtc('2026-06-01', '23:59'))).toBe(false);
+    expect(backupDue(s(), toUtc('2026-06-02', '00:00'))).toBe(true);
+    await store.saveMeta({ lastBackupAt: toUtc('2026-06-02', '08:00') });
+    expect(backupDue(s(), toUtc('2026-06-09', '08:00'))).toBe(false);
+    expect(backupDue(s(), toUtc('2026-06-09', '08:01'))).toBe(true);
+    // Umstellung auf Winterzeit: der Tag hat 25 Stunden
+    expect(snoozeUntil(toUtc('2026-10-25', '01:00'))).toBe(toUtc('2026-10-26', '00:00'));
+  });
 });
 
 describe('Halbe Feiertage und Urlaubstage', () => {

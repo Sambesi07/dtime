@@ -82,6 +82,10 @@ h2:focus { outline: none; }
 .fatal .logo { height: 3.4rem; }
 .banner { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; background: var(--card); border: 1px solid var(--accent); border-radius: 1rem; padding: 0.7rem 0.8rem; margin: 0.3rem 0 0.6rem; }
 .banner > span { flex: 1 1 9rem; font-weight: 600; }
+/* kompakt, damit Start und Stopp auch auf dem kleinsten iPhone ganz sichtbar bleiben */
+.backup { gap: 0.45rem 0.6rem; padding: 0.5rem 0.7rem; margin: 0 0 0.3rem; }
+.backup > span { flex: 1 1 100%; line-height: 1.25; }
+.backup .btn { flex: 1 1 auto; white-space: nowrap; }
 .banner small { display: block; color: var(--muted); }
 
 /* ---------- Bausteine ---------- */

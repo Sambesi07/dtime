@@ -294,17 +294,75 @@ test('Suche, Schlagwörter und Profile', async ({ page }) => {
   await expect(page.locator('[data-date="2026-06-12"]')).not.toContainText('7:30');
 });
 
-test('Monatliche Erinnerung an die Sicherung', async ({ page }) => {
+test('Wöchentliche Erinnerung an die Sicherung: Später, Abbruch, Teilen', async ({ page }) => {
+  // Teilen-Menü nachgestellt: erst bricht der Nutzer ab, dann speichert er
+  await page.addInitScript(() => {
+    const w = window as unknown as { cancel: boolean; shared: string[] };
+    w.cancel = true;
+    w.shared = [];
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (d: { files: File[] }) => {
+        if (!navigator.userActivation.isActive) throw new DOMException('', 'NotAllowedError');
+        if (w.cancel) throw new DOMException('', 'AbortError');
+        w.shared.push(d.files[0]!.name);
+      },
+    });
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  const hint = page.getByText('Sicherung fällig');
+  const reopen = () => page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  const last = async (text: string) => {
+    await tab(page, 'Einstellungen');
+    await expect(page.getByText(text)).toBeVisible();
+    await tab(page, 'Zeiterfassung');
+  };
   await open(page, '2026-06-01', '07:00');
+  await reopen();
+  await expect(hint).toHaveCount(0); // ohne Einträge gibt es nichts zu sichern
   await button(page, 'Start').click();
   await wait(page, 8);
+  await reopen();
   await button(page, 'Stopp').click();
   await saveSheet(page);
-  await expect(page.getByText('Sicherung fällig')).toHaveCount(0);
-  await wait(page, 24 * 31);
-  await expect(page.getByText('Sicherung fällig')).toBeVisible();
+  await expect(hint).toHaveCount(0); // erscheint nicht mitten in der Bedienung
+  await reopen();
+  await expect(page.getByText('Es gibt noch keine Sicherung.')).toBeVisible();
+
+  // Start und Stopp bleiben sichtbar und bedienbar
+  await expect(button(page, 'Start')).toBeInViewport({ ratio: 1 });
+  await button(page, 'Start').click();
+  await expect(hint).toBeVisible();
+  await expect(button(page, 'Stopp')).toBeInViewport({ ratio: 1 });
+
   await button(page, 'Später').click();
-  await expect(page.getByText('Sicherung fällig')).toHaveCount(0);
+  await expect(hint).toHaveCount(0);
+  await wait(page, 8, 30); // 23:30 Uhr am selben Tag
+  await reopen();
+  await expect(hint).toHaveCount(0);
+  await wait(page, 1); // nach Mitternacht
+  await reopen();
+  await expect(hint).toBeVisible();
+
+  await button(page, 'Jetzt sichern').click();
+  await expect(page.getByText('Abgebrochen, es wurde nichts gesichert')).toBeVisible();
+  await expect(hint).toBeVisible();
+  await last('Letzte Sicherung: noch keine');
+
+  await page.evaluate(() => void ((window as unknown as { cancel: boolean }).cancel = false));
+  await button(page, 'Jetzt sichern').click();
+  await expect(hint).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['DTime_Sicherung_2026-06-02_00-30.json']);
+  await last('Letzte Sicherung: 02.06.2026');
+
+  await wait(page, 7 * 24 - 1);
+  await reopen();
+  await expect(hint).toHaveCount(0);
+  await wait(page, 2);
+  await reopen();
+  await expect(hint).toBeVisible();
+  await expect(page.locator('.banner')).toContainText('Letzte Sicherung: 02.06.2026');
 });
 
 for (const [name, width, height, font] of [['iPhone SE', 320, 568, 17], ['iPhone 15', 393, 852, 17], ['große Schrift', 393, 852, 26]] as const) {

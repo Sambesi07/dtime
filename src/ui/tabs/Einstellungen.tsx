@@ -23,7 +23,7 @@ export function backupFile(data: AppData): Ready {
     file: makeFile(toBackup(data, now), `DTime_Sicherung_${stamp}.json`, 'application/json'),
     title: 'Sicherung ist fertig',
     hint: 'Speichere die Datei außerhalb der App, zum Beispiel in „Dateien“ auf iCloud Drive.',
-    onDelivered: () => void run(() => store.saveMeta({ lastBackupAt: now })),
+    onDelivered: () => void run(() => store.saveMeta({ lastBackupAt: now }), 'Sicherung erstellt'),
   };
 }
 
@@ -137,7 +137,7 @@ export function Einstellungen({ onInstallHelp }: { onInstallHelp: () => void }) 
 
       <section class="card">
         <h2>Datensicherung</h2>
-        <p class="muted">{data.meta.lastBackupAt ? `Letzte Sicherung: ${deDate(dateOf(data.meta.lastBackupAt))}, ${clock(data.meta.lastBackupAt)} Uhr` : 'Noch keine Sicherung erstellt'}</p>
+        <p class="muted">{data.meta.lastBackupAt ? `Letzte Sicherung: ${deDate(dateOf(data.meta.lastBackupAt))}, ${clock(data.meta.lastBackupAt)} Uhr` : 'Letzte Sicherung: noch keine'}</p>
         <button type="button" class="btn primary" onClick={() => setReady(backupFile(data))}>Sicherung erstellen</button>
         <button type="button" class="btn" onClick={() => fileInput.current?.click()}>Sicherung wiederherstellen</button>
         <input ref={fileInput} type="file" accept=".json,application/json" hidden aria-label="Sicherungsdatei" onChange={(e) => pickFile(e.currentTarget.files?.[0])} />

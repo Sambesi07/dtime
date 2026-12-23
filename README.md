@@ -15,7 +15,7 @@ Arbeitszeiterfassung für das Handwerk, mit Schlechtwetter für Dachdecker. DTim
 
 ## Sicherung erstellen
 
-Geht das iPhone verloren oder löschst du die App vom Home-Bildschirm, sind die Zeiten ohne Sicherung weg. DTime erinnert dich deshalb einmal im Monat.
+Geht das iPhone verloren oder löschst du die App vom Home-Bildschirm, sind die Zeiten ohne Sicherung weg. DTime erinnert dich deshalb beim Öffnen, sobald die letzte Sicherung älter als 7 Tage ist. **Später** verschiebt den Hinweis auf den nächsten Tag.
 
 1. **Einstellungen**, dann **Sicherung erstellen**.
 2. **Sichern oder senden** antippen und zum Beispiel **In Dateien sichern** (iCloud Drive) wählen.

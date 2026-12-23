@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { deDate, kw, WEEKDAYS_SHORT } from '../core/format';
-import { DAY, weekday } from '../core/time';
+import { backupDue, snoozeUntil } from '../core/backup';
+import { dateOf, weekday } from '../core/time';
 import * as store from '../data/store';
 import { Icon, Logo, type IconName } from './icons';
-import { Asker, DataContext, errorText, run, Sheet, Toaster, useEvaluation, useNow, useSheetOpen } from './kit';
+import { Asker, DataContext, errorText, run, Sheet, toast, Toaster, useEvaluation, useNow, useSheetOpen } from './kit';
 import { applyUpdate, isIos, isStandalone, useUpdateReady } from './pwa';
-import { ShareSheet, type Ready } from './share';
+import { ShareSheet, shareNow, type Ready } from './share';
 import { backupFile, Einstellungen } from './tabs/Einstellungen';
 import { Erfassung } from './tabs/Erfassung';
 import { Kalender } from './tabs/Kalender';
@@ -20,7 +21,6 @@ const TABS: [Tab, string, IconName][] = [
   ['nachweis', 'Nachweis', 'sheet'],
   ['einstellungen', 'Einstellungen', 'gear'],
 ];
-const BACKUP_EVERY = 30 * DAY;
 
 export function App() {
   const [data, setData] = useState(store.getState());
@@ -28,6 +28,9 @@ export function App() {
   const [tab, setTab] = useState<Tab>('zeit');
   const [help, setHelp] = useState(false);
   const [ready, setReady] = useState<Ready | null>(null);
+  const [sharing, setSharing] = useState(false);
+  // Fälligkeit wird nur beim Öffnen geprüft, damit der Hinweis nie mitten in der Bedienung auftaucht
+  const [openedAt, setOpenedAt] = useState(Date.now);
   const now = useNow(20_000);
   const ev = useEvaluation(data, now);
   const update = useUpdateReady();
@@ -41,7 +44,9 @@ export function App() {
     const off = store.subscribe(() => setData(store.getState()));
     load();
     const back = () => {
-      if (!document.hidden) store.refresh().catch(() => {});
+      if (document.hidden) return;
+      setOpenedAt(Date.now());
+      store.refresh().catch(() => {});
     };
     document.addEventListener('visibilitychange', back);
     return () => {
@@ -50,6 +55,7 @@ export function App() {
     };
   }, []);
 
+  const dueOnOpen = useMemo(() => !!data && backupDue(data, openedAt), [openedAt, !data]);
   const ctx = useMemo(() => (data && ev ? { data, ev } : null), [data, ev]);
   if (failed) {
     return (
@@ -64,8 +70,14 @@ export function App() {
 
   const { meta } = ctx.data;
   const showHint = help || (!meta.installHintSeen && isIos() && !isStandalone());
-  const backupDue =
-    ctx.data.entries.length + ctx.data.days.length > 0 && now - (meta.lastBackupAt ?? meta.firstUse) > BACKUP_EVERY && now > meta.backupSnoozedUntil;
+  const backupNow = async () => {
+    const file = backupFile(ctx.data);
+    setSharing(true);
+    const result = await shareNow(file);
+    setSharing(false);
+    if (result === 'fallback') setReady(file);
+    if (result === 'cancelled') toast('Abgebrochen, es wurde nichts gesichert');
+  };
 
   return (
     <DataContext.Provider value={ctx}>
@@ -84,11 +96,11 @@ export function App() {
             <button type="button" class="btn primary small" onClick={applyUpdate}>Aktualisieren</button>
           </div>
         )}
-        {tab === 'zeit' && backupDue && (
-          <div class="banner">
-            <span>Sicherung fällig<small>{meta.lastBackupAt ? 'Die letzte ist über einen Monat alt.' : 'Es gibt noch keine Sicherung.'}</small></span>
-            <button type="button" class="btn small" onClick={() => run(() => store.saveMeta({ backupSnoozedUntil: Date.now() + 7 * DAY }))}>Später</button>
-            <button type="button" class="btn primary small" onClick={() => setReady(backupFile(ctx.data))}>Sichern</button>
+        {tab === 'zeit' && !update && dueOnOpen && backupDue(ctx.data, openedAt) && (
+          <div class="banner backup" role="status">
+            <span>Sicherung fällig<small>{meta.lastBackupAt ? `Letzte Sicherung: ${deDate(dateOf(meta.lastBackupAt))}` : 'Es gibt noch keine Sicherung.'}</small></span>
+            <button type="button" class="btn small" onClick={() => run(() => store.saveMeta({ backupSnoozedUntil: snoozeUntil(Date.now()) }))}>Später</button>
+            <button type="button" class="btn primary small" disabled={sharing} onClick={backupNow}>Jetzt sichern</button>
           </div>
         )}
         {tab === 'zeit' && <Erfassung />}

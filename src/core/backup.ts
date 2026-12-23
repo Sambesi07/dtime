@@ -1,7 +1,7 @@
 /** Sicherung als JSON: schreiben, streng prüfen, ersetzen oder zusammenführen */
 import { overlaps } from './calc';
 import { nameKey } from './format';
-import { isValidDate } from './time';
+import { addDays, dateOf, DAY, isValidDate, toUtc } from './time';
 import {
   cleanHalf,
   dayId,
@@ -27,6 +27,18 @@ export const BACKUP_FORMAT = 2;
 export function toBackup(data: AppData, now: number): string {
   return JSON.stringify({ app: 'DTime', format: BACKUP_FORMAT, exportedAt: new Date(now).toISOString(), data }, null, 1);
 }
+
+export const BACKUP_EVERY = 7 * DAY;
+
+/** Erinnern, wenn es noch keine Sicherung gibt oder die letzte älter als 7 Tage ist. Ohne Einträge gibt es nichts zu sichern. */
+export const backupDue = (data: AppData, now: number): boolean => {
+  const { lastBackupAt, backupSnoozedUntil } = data.meta;
+  if (!data.entries.length && !data.days.length) return false;
+  return now >= backupSnoozedUntil && (lastBackupAt === null || now - lastBackupAt > BACKUP_EVERY);
+};
+
+/** „Später“ gilt bis zum Beginn des nächsten Tages */
+export const snoozeUntil = (now: number): number => toUtc(addDays(dateOf(now), 1), '00:00');
 
 export interface Backup {
   exportedAt: number;
