@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'preact/hooks';
-import { computeDay } from '../../core/calc';
+import { computeDay, workTarget } from '../../core/calc';
 import { checkBlocks, parseTags, PROBLEM_TEXT, resolveBlock, toBlockDraft, type BlockDraft, type DayDraft, type DraftKind } from '../../core/draft';
 import { deDate, hm, KIND_LABEL, kw, longDate, monthName } from '../../core/format';
 import { addDays, berlin, clock, toUtc, type ISODate } from '../../core/time';
+import { cleanHalf } from '../../core/types';
 import * as store from '../../data/store';
 import { Icon } from '../icons';
-import { ask, Duration, Minutes, Note, run, Segmented, Sheet, Toggle, useData } from '../kit';
+import { ask, Duration, HalfPicker, Minutes, Note, run, Segmented, Sheet, Toggle, useData } from '../kit';
 
 const KINDS: [DraftKind, string][] = [
   [null, 'Arbeitstag'],
@@ -29,6 +30,7 @@ export function DaySheet({ date, onClose }: { date: ISODate; onClose: () => void
     () => ({
       blocks: d.entries.map(toBlockDraft),
       kind: d.kind ?? (d.status === 'ausgleich' ? 'ausgleich' : null),
+      half: d.half,
       weather: d.record?.weather ?? 'none',
       weatherMin: d.record?.weatherMin ?? 0,
       note: d.record?.note ?? '',
@@ -47,16 +49,20 @@ export function DaySheet({ date, onClose }: { date: ISODate; onClose: () => void
   const others = [...store.neighbours(data, ev.profile.id, date), ...(running ? [{ start: running.start, end: running.stoppedAt ?? now }] : [])];
   const problems = checkBlocks(date, draft.blocks, others, now);
   const valid = problems.every((p) => !p);
+  const kind = draft.kind === 'ausgleich' ? null : draft.kind;
+  const half = cleanHalf(kind, draft.half);
+  const canWeather = draft.kind === null || half === 'arbeit';
+  const workSoll = workTarget(d.soll, kind, half);
   const result = computeDay({
     date,
     soll: d.soll,
     season: d.season,
     entries: draft.blocks.filter((b) => b.from && b.to).map((b) => resolveBlock(date, b)),
-    record: { kind: draft.kind === 'ausgleich' ? null : draft.kind, weather: draft.kind ? 'none' : draft.weather, weatherMin: draft.weatherMin },
+    record: { kind, half, weather: canWeather ? draft.weather : 'none', weatherMin: draft.weatherMin },
     timeOff: draft.kind === 'ausgleich' ? d.soll : initial.kind === 'ausgleich' ? 0 : d.timeOff,
     open: date >= ev.today,
   });
-  const withTags = { ...draft, tags: parseTags(tagText) };
+  const withTags = { ...draft, half, tags: parseTags(tagText) };
   const dirty = JSON.stringify(withTags) !== JSON.stringify(initial);
   const knownTags = [...new Set(data.days.filter((x) => x.profileId === ev.profile.id).flatMap((x) => x.tags))].filter((t) => !withTags.tags.includes(t)).slice(0, 12);
 
@@ -72,7 +78,7 @@ export function DaySheet({ date, onClose }: { date: ISODate; onClose: () => void
     const last = draft.blocks.at(-1);
     const from = last ? last.to || '12:00' : '07:00';
     const pauseMin = last ? 0 : ev.profile.defaultPauseMin;
-    let to = last ? plus(from, 60) : plus(from, (d.soll || 450) + pauseMin);
+    let to = last ? plus(from, 60) : plus(from, (workSoll || 450) + pauseMin);
     // heute nicht über die aktuelle Uhrzeit hinaus vorschlagen
     if (date === ev.today && toUtc(date, to) > now && from < clock(now)) to = clock(now);
     set({
@@ -88,7 +94,7 @@ export function DaySheet({ date, onClose }: { date: ISODate; onClose: () => void
   };
   const clearDay = async () => {
     if (await ask({ title: 'Alle Einträge löschen?', text: `Zeiten, Tagesart und Notiz vom ${deDate(date)} werden gelöscht. Im Verlauf bleibt vermerkt, was gelöscht wurde.`, yes: 'Löschen', danger: true })) {
-      await save({ blocks: [], kind: null, weather: 'none', weatherMin: 0, note: '', tags: [] }, 'Tag geleert');
+      await save({ blocks: [], kind: null, half: null, weather: 'none', weatherMin: 0, note: '', tags: [] }, 'Tag geleert');
     }
   };
   const history = [...(d.record?.history ?? [])].reverse();
@@ -109,6 +115,7 @@ export function DaySheet({ date, onClose }: { date: ISODate; onClose: () => void
           <button type="button" key={l} class="chip" aria-pressed={draft.kind === k} disabled={k === 'ausgleich' && d.soll === 0} onClick={() => set({ kind: k })}>{l}</button>
         ))}
       </div>
+      <HalfPicker kind={kind} value={half} onChange={(x) => set({ half: x })} />
 
       <h3>Arbeitszeiten</h3>
       {draft.blocks.map((b, i) => {
@@ -137,7 +144,7 @@ export function DaySheet({ date, onClose }: { date: ISODate; onClose: () => void
         <p class="muted">Arbeitszeiten lassen sich erst ab diesem Tag eintragen.</p>
       )}
 
-      {draft.kind === null && d.soll > 0 && (
+      {canWeather && d.soll > 0 && (
         <>
           <h3>Schlechtwetter-Anteil</h3>
           <Segmented
@@ -146,7 +153,7 @@ export function DaySheet({ date, onClose }: { date: ISODate; onClose: () => void
             options={[['none', 'Keiner'], ['rest', 'Rest des Tages'], ['fixed', 'Dauer']]}
             onChange={(weather) => set({ weather })}
           />
-          {draft.weather === 'fixed' && <Duration label="Dauer Schlechtwetter" value={draft.weatherMin} max={d.soll} onChange={(weatherMin) => set({ weatherMin })} />}
+          {draft.weather === 'fixed' && <Duration label="Dauer Schlechtwetter" value={draft.weatherMin} max={workSoll} onChange={(weatherMin) => set({ weatherMin })} />}
         </>
       )}
 

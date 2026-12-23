@@ -27,6 +27,13 @@
   --violet: #b69cff;
   --grey: #8c8c8c;
   --kb: 0px;
+  /*
+   * iOS merkt sich die Art der Statusleiste beim Hinzufügen zum Home-Bildschirm. Ältere Symbole liegen noch unter
+   * der Leiste, dort zeichnet iOS ab Version 26 rund 105 pt weich. Der Inhalt beginnt dann erst darunter.
+   * Bei neu hinzugefügten Symbolen ist der Abstand oben 0 und beides fällt weg.
+   */
+  --clear: calc(env(safe-area-inset-top) * 1.8);
+  --screen: min(100vh, calc(100dvh + env(safe-area-inset-top)));
   --side: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
   color-scheme: dark;
 }
@@ -54,8 +61,9 @@ h2:focus { outline: none; }
 .num-tab { font-variant-numeric: tabular-nums; }
 
 /* ---------- Rahmen ---------- */
-#app { height: 100dvh; display: flex; flex-direction: column; }
-.top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: calc(env(safe-area-inset-top) + 0.5rem) var(--side) 0.5rem; }
+#app { height: var(--screen); display: flex; flex-direction: column; }
+/* „sticky“ und deckend: iOS übernimmt daraus die Farbe der Statusleiste, statt sie weichzuzeichnen */
+.top { position: sticky; top: 0; z-index: 2; background-color: var(--bg); flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: max(0.5rem, var(--clear)) var(--side) 0.5rem; }
 .logo { height: 2rem; width: auto; display: block; }
 .top-date { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 0 0.6rem; font-size: 0.88rem; color: var(--muted); }
 .top-date strong { color: var(--accent); }
@@ -137,6 +145,9 @@ textarea { resize: vertical; display: block; }
 .week-hours .num-row { flex: 1 1 12rem; }
 .week-hours .num label { flex: 1 1 5.6rem; max-width: 100%; margin: 0; color: var(--text); font-size: 1rem; }
 .weeks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6rem), 1fr)); gap: 0.8rem; }
+.edge { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+.day-month { display: grid; grid-template-columns: 2fr 3fr; gap: 0.4rem; }
+select { width: 100%; min-width: 0; min-height: 3.1rem; border: 1.5px solid #4a4a4a; border-radius: 0.9rem; background: #131313; color: var(--text); font: inherit; font-size: max(16px, 1.15rem); font-weight: 600; text-align: center; text-align-last: center; padding: 0 0.3rem; -webkit-appearance: none; appearance: none; }
 .weeks .num-row { gap: 0.25rem; }
 .weeks input { padding: 0; }
 .sum-line { display: flex; justify-content: space-between; font-size: 1.1rem; padding: 0.6rem 0; border-top: 1px solid var(--line); }
@@ -161,9 +172,11 @@ textarea { resize: vertical; display: block; }
 .pager strong { flex: 1; text-align: center; font-size: 1.1rem; }
 
 /* ---------- Sheets ---------- */
-.sheet { width: 100%; max-width: 34rem; height: auto; max-height: none; border: 0; padding: 0; margin: auto auto 0; background: none; color: inherit; overflow: visible; }
+/* Von oben gemessen: iOS meldet den unteren Rand für feste Elemente manchmal zu hoch */
+.sheet { position: fixed; inset: 0 0 auto; width: 100%; max-width: 34rem; height: var(--screen); max-height: none; border: 0; padding: 0; margin: 0 auto; background: none; color: inherit; overflow: visible; }
+.sheet[open] { display: flex; flex-direction: column; justify-content: flex-end; }
 .sheet::backdrop { background: rgb(0 0 0 / 0.66); }
-.sheet-box { background: var(--card); border-radius: 1.6rem 1.6rem 0 0; max-height: calc(100dvh - env(safe-area-inset-top) - 1.2rem - var(--kb)); margin-bottom: var(--kb); display: flex; flex-direction: column; }
+.sheet-box { background: var(--card); border-radius: 1.6rem 1.6rem 0 0; max-height: calc(var(--screen) - max(1.2rem, var(--clear)) - var(--kb)); margin-bottom: var(--kb); display: flex; flex-direction: column; }
 .sheet-head { flex: none; display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1.1rem var(--side) 0.5rem; }
 .sheet-head h2 { font-size: 1.4rem; font-weight: 700; line-height: 1.15; }
 .sheet-body { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 0.4rem var(--side) 1.2rem; display: flex; flex-direction: column; gap: 0.9rem; }
@@ -186,17 +199,24 @@ textarea { resize: vertical; display: block; }
 .paused { color: var(--accent); font-weight: 600; }
 .dial { position: relative; width: min(78vw, 21rem); aspect-ratio: 1; margin: 0 auto; flex: none; }
 .dial svg { width: 100%; height: 100%; display: block; }
-.seg { fill: #2e2e2e; }
-.seg-on { fill: var(--accent); }
-.seg-live { animation: tick 2s ease-in-out infinite; }
-@keyframes tick { 50% { fill: #5d6a2b; } }
+.dial-track { fill: none; stroke: #2b2b2b; stroke-width: 22; }
+.dial-fill { fill: none; stroke-width: 28; transition: stroke-dasharray 0.6s; animation: fill 0.9s cubic-bezier(0.2, 0.7, 0.2, 1); }
+@keyframes fill { from { stroke-dasharray: 0 100; } }
 .dial-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-.start .dial { width: min(88cqw, 47cqh, 24rem); min-width: 13rem; }
-.big { width: 74%; height: 74%; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; font-size: 2.1rem; font-weight: 700; transition: transform 0.12s; }
-.big:active { transform: scale(0.96); }
-.big-start { background: var(--accent); color: #000; }
-.big-stop { background: #fff; color: #000; }
-.big-stop .icon { color: #c71f24; }
+/* Tastknopf: versenkter Ring, darauf eine erhabene Kappe. Licht kommt von oben. */
+.tact { position: relative; flex: none; width: min(86cqw, 47cqh, 24rem); min-width: 13rem; aspect-ratio: 1; margin: 0 auto; border-radius: 50%; background: linear-gradient(#2d2d2d, #8a8a8a); box-shadow: 0 0.6rem 1.6rem rgb(0 0 0 / 0.7); transition: box-shadow 0.35s; }
+.tact-ring { position: absolute; inset: 1.4%; border-radius: 50%; background: linear-gradient(#5c5c5c, #3a3a3a); overflow: hidden; }
+.tact-ring::before { content: ''; position: absolute; inset: 0; background: linear-gradient(#dcff55, #a3d100); opacity: 0; transition: opacity 0.35s; }
+.tact-ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0.8rem 1.1rem rgb(0 0 0 / 0.55), inset 0 -0.15rem 0.4rem rgb(255 255 255 / 0.18); }
+.tact-cap { position: absolute; inset: 13.5%; border-radius: 50%; border: 0.2rem solid transparent; background: linear-gradient(#303030, #121212) padding-box, linear-gradient(#8c8c8c, #2a2a2a) border-box; box-shadow: 0 0.9rem 1.3rem rgb(0 0 0 / 0.65), 0 0.2rem 0.3rem rgb(0 0 0 / 0.5); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3rem; font-size: 2rem; font-weight: 700; line-height: 1.1; transition: transform 0.12s, box-shadow 0.12s; }
+.tact-cap svg { width: 38%; height: auto; overflow: visible; filter: drop-shadow(0 0.15rem 0.2rem rgb(0 0 0 / 0.6)); }
+.tact-play, .tact-stop { transform-origin: 24px 24px; transition: opacity 0.25s, transform 0.3s; }
+.tact-stop, .on .tact-play { opacity: 0; transform: scale(0.5) rotate(90deg); }
+.on .tact-stop { opacity: 1; transform: none; }
+.tact.on { box-shadow: 0 0.6rem 1.6rem rgb(0 0 0 / 0.7), 0 0 2.6rem rgb(206 248 44 / 0.2); }
+.tact.on .tact-ring::before { opacity: 1; }
+.tact.rest .tact-ring::before { opacity: 0.4; }
+.tact:active .tact-cap { transform: scale(0.975); box-shadow: 0 0.3rem 0.5rem rgb(0 0 0 / 0.7); }
 .start-info { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3rem; }
 .pause-btn { flex: none; min-height: 44px; padding: 0 1rem; border-radius: 99px; border: 1.5px solid #4a4a4a; color: #dedede; font-size: 0.92rem; font-weight: 500; display: flex; align-items: center; gap: 0.4rem; }
 .start-info dl { display: flex; gap: 1.2rem; text-align: right; }
@@ -219,6 +239,8 @@ textarea { resize: vertical; display: block; }
 .sym { flex: none; width: 2.1rem; height: 2.1rem; border-radius: 0.65rem; display: grid; place-items: center; font-size: 1rem; color: #fff; }
 .sym .icon { width: 1.45rem !important; height: 1.45rem !important; color: inherit !important; }
 .sym b { font-size: 1.35rem; font-weight: 700; line-height: 1; }
+.sym b small { font-size: 0.86em; font-weight: 700; vertical-align: 0.06em; }
+.sym.half b { font-size: 1.15rem; letter-spacing: -0.03em; }
 .sym-work { background: var(--accent); color: #000; }
 .sym-free { background: #3a3a3a; color: #b5b5b5; }
 .sym-krank { background: #fff; color: var(--red); }
@@ -244,6 +266,9 @@ textarea { resize: vertical; display: block; }
 .tint-urlaub { --tone: var(--orange); }
 .tint-feiertag { --tone: var(--blue); }
 .tint-ausgleich { --tone: var(--violet); }
+/* Halbe Tage: die Zeile zeigt beide Hälften */
+.halved-arbeit { background: linear-gradient(105deg, color-mix(in srgb, var(--tone) 24%, var(--card)) 50%, var(--card) 50.3%); }
+.halved-urlaub { background: linear-gradient(105deg, color-mix(in srgb, var(--blue) 24%, var(--card)) 50%, color-mix(in srgb, var(--orange) 24%, var(--card)) 50.3%); }
 .tint-free { --tone: #808080; }
 .tint-plain, .tint-missing { background: #161616; }
 .day-date { flex: none; width: 2.6rem; display: flex; flex-direction: column; line-height: 1.1; }
@@ -324,6 +349,11 @@ textarea { resize: vertical; display: block; }
 .steps li::before { content: counter(s); flex: none; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--accent); color: #000; font-weight: 700; display: grid; place-items: center; }
 .steps .icon { display: inline-block; vertical-align: -0.25em; }
 
+@media (max-width: 350px) {
+  .day { gap: 0.4rem; padding-inline: 0.55rem; }
+  .day-date { width: 2.3rem; }
+  .day .sym { width: 1.75rem; height: 1.75rem; }
+}
 @media (min-width: 40rem) {
   .page, .cal { max-width: 40rem; width: 100%; margin-inline: auto; }
 }

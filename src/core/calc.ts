@@ -1,6 +1,6 @@
 import { targetFor, type Season } from './schedule';
 import { addDays, dateOf, eachDay, floorMinute, MINUTE, minutesBetween, weekday, type ISODate } from './time';
-import { dayId, type Adjustment, type AppData, type Break, type DayRecord, type Entry, type Kind, type Profile, type Running } from './types';
+import { cleanHalf, dayId, type Adjustment, type AppData, type Break, type DayRecord, type Entry, type Half, type Kind, type Profile, type Running } from './types';
 
 /* ---------- Pausen und laufende Erfassung ---------- */
 
@@ -73,7 +73,7 @@ export interface DayInput {
   soll: number;
   season: Season;
   entries: Pick<Entry, 'start' | 'end' | 'pauseMin'>[];
-  record?: Pick<DayRecord, 'kind' | 'weather' | 'weatherMin'> | undefined;
+  record?: Pick<DayRecord, 'kind' | 'half' | 'weather' | 'weatherMin'> | undefined;
   /** als Freizeit genommene Überstunden an diesem Tag */
   timeOff?: number;
   /** Tag läuft noch oder liegt in der Zukunft: erzeugt keine Minusstunden */
@@ -93,20 +93,32 @@ export interface DayFigures {
   sollCounted: number;
 }
 
+/** Zeit, die an dem Tag gearbeitet werden soll: am Feiertag keine, an halben Tagen die Hälfte */
+export function workTarget(soll: number, kind: Kind | null, half: Half | null): number {
+  if (half) return soll - Math.round(soll / 2);
+  return kind === 'feiertag' ? 0 : soll;
+}
+
 export function computeDay(d: DayInput): DayFigures {
   const gross = d.entries.reduce((s, e) => s + Math.max(0, minutesBetween(e.start, e.end)), 0);
   const pause = d.entries.reduce((s, e) => s + Math.max(0, e.pauseMin), 0);
   const net = Math.max(0, gross - pause);
-  const rest = Math.max(0, d.soll - net);
   const kind = d.record?.kind ?? null;
+  const half = cleanHalf(kind, d.record?.half);
+  /** fest angerechnete Hälfte */
+  const base = half ? d.soll - workTarget(d.soll, kind, half) : 0;
+  const rest = Math.max(0, d.soll - base - net);
 
   let credit = 0;
   let weather = 0;
   let known = d.entries.length > 0;
-  if (kind === 'feiertag') {
+  if (half === 'urlaub') {
+    credit = base + rest;
+    known = true;
+  } else if (kind === 'feiertag' && !half) {
     credit = d.soll;
     known = true;
-  } else if (kind) {
+  } else if (kind && !half) {
     credit = rest;
     if (kind === 'schlechtwetter') weather = rest;
     known = true;
@@ -116,10 +128,10 @@ export function computeDay(d: DayInput): DayFigures {
     if (weather > 0) known = true;
     const off = Math.min(rest - weather, Math.max(0, d.timeOff ?? 0));
     if (off > 0 && off >= rest - weather) known = true;
-    credit = weather + off;
+    credit = base + weather + off;
   }
 
-  if (!known) return { gross, pause, net, credit: 0, weather: 0, overtime: 0, sollCounted: 0 };
+  if (!known) return { gross, pause, net, credit: base, weather: 0, overtime: 0, sollCounted: base };
   const raw = net + credit - d.soll;
   const overtime = d.open ? Math.max(0, raw) : raw;
   return { gross, pause, net, credit, weather, overtime, sollCounted: net + credit - overtime };
@@ -144,6 +156,11 @@ export interface DayResult extends DayFigures {
   season: Season;
   status: Status;
   kind: Kind | null;
+  half: Half | null;
+  /** Soll ohne den angerechneten halben oder ganzen Feiertag und ohne halben Urlaub */
+  workSoll: number;
+  /** vergangener Arbeitstag oder halber Arbeitstag ohne Zeiten */
+  missing: boolean;
   running: boolean;
   entries: Entry[];
   record: DayRecord | undefined;
@@ -214,13 +231,15 @@ export function evaluate(data: AppData, profileId: string, today: ISODate): Eval
     const isRunning = runningDate === date;
     const figures = computeDay({ date, soll, season, entries: list, record, timeOff: off, open: isRunning || date >= today });
     const kind = record?.kind ?? null;
+    const half = cleanHalf(kind, record?.half);
+    const past = date < today && date >= trackFrom;
     let status: Status;
     if (list.length || isRunning) status = 'work';
     else if (kind) status = kind;
     else if (figures.weather > 0) status = 'schlechtwetter';
     else if (soll > 0 && off >= soll) status = 'ausgleich';
     else if (soll === 0) status = 'frei';
-    else if (date < today && date >= trackFrom) status = 'fehlt';
+    else if (past) status = 'fehlt';
     else status = 'offen';
     const result: DayResult = {
       ...figures,
@@ -229,6 +248,9 @@ export function evaluate(data: AppData, profileId: string, today: ISODate): Eval
       season,
       status,
       kind,
+      half,
+      workSoll: workTarget(soll, kind, half),
+      missing: status === 'fehlt' || (half === 'arbeit' && past && soll > 0 && status === kind && figures.weather === 0 && figures.credit < soll),
       running: isRunning,
       entries: list,
       record,
@@ -273,10 +295,12 @@ export function totals(days: DayResult[]): Totals {
     t.soll += d.sollCounted;
     t.pause += d.pause;
     if (d.soll > 0 && d.kind === 'krank') t.krank++;
-    if (d.soll > 0 && d.kind === 'urlaub') t.urlaub++;
-    if (d.kind === 'feiertag') t.feiertag++;
+    const part = d.half ? 0.5 : 1;
+    if (d.soll > 0 && d.kind === 'urlaub') t.urlaub += part;
+    if (d.soll > 0 && d.half === 'urlaub') t.urlaub += 0.5;
+    if (d.kind === 'feiertag') t.feiertag += part;
     if (d.entries.length) t.workDays++;
-    if (d.status === 'fehlt') t.missing++;
+    if (d.missing) t.missing++;
   }
   return t;
 }
@@ -291,6 +315,8 @@ export interface AbsenceStep {
   action: 'set' | 'conflict' | 'holiday' | 'free';
   /** Beschreibung des vorhandenen Eintrags */
   existing?: string;
+  /** halber Feiertag bleibt, die Arbeitshälfte wird Urlaub */
+  merge?: boolean;
 }
 
 /** Zählt nur Tage mit Sollstunden. Eingetragene Feiertage verbrauchen keinen Urlaubstag. */
@@ -300,6 +326,7 @@ export function planAbsence(
   count: number,
   kind: Kind,
   describe: (d: DayResult) => string,
+  half: Half | null = null,
 ): AbsenceStep[] {
   const steps: AbsenceStep[] = [];
   let left = count;
@@ -315,13 +342,16 @@ export function planAbsence(
       steps.push({ date, action: 'free' });
       continue;
     }
-    if (kind === 'urlaub' && d.kind === 'feiertag') {
+    const merge = kind === 'urlaub' && d.kind === 'feiertag' && d.half === 'arbeit';
+    if (kind === 'urlaub' && d.kind === 'feiertag' && !merge) {
       steps.push({ date, action: 'holiday' });
       continue;
     }
     left--;
-    const taken = d.entries.length > 0 || d.running || d.kind !== null || d.weather > 0 || d.timeOff > 0;
-    steps.push(taken ? { date, action: 'conflict', existing: describe(d) } : { date, action: 'set' });
+    // Halbe Tage vertragen sich mit erfasster Arbeitszeit
+    const worked = half !== 'arbeit' && (d.entries.length > 0 || d.running);
+    const taken = worked || (d.kind !== null && !merge) || d.weather > 0 || d.timeOff > 0;
+    steps.push({ date, ...(taken ? { action: 'conflict' as const, existing: describe(d) } : { action: 'set' as const }), ...(merge ? { merge } : {}) });
   }
   return steps;
 }

@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { totals } from '../../core/calc';
-import { dayCount, deDate, deDateShort, hm, longDate, MONTHS, WEEKDAYS_SHORT } from '../../core/format';
+import { dayCount, deDate, deDateShort, hm, longDate, MONTHS, WEEKDAYS_SHORT, num } from '../../core/format';
 import { addDays, addMonths, clock, isoWeek, monthEnd, monthStart, weekStart, yearEnd, yearStart, type ISODate } from '../../core/time';
 import type { AdjustmentType } from '../../core/types';
 import * as store from '../../data/store';
@@ -55,7 +55,7 @@ export function Uebersicht() {
     <div class="page">
       <div class="page-head"><h1>Übersicht</h1></div>
       <section class="hero" aria-label="Heutige Arbeitszeit">
-        <Dial value={live.progress} live={!!r && r.stoppedAt === null} inner={86} label={`${Math.round(live.progress * 100)} Prozent des Tagessolls`}>
+        <Dial value={live.progress} label={`${Math.round(live.progress * 100)} Prozent des Tagessolls`}>
           <span class="muted">Heute gearbeitet</span>
           <strong class="huge num-tab">{hm(Math.floor(live.ms / 60_000))}</strong>
           <span class="muted">{live.holiday ? 'Feiertag' : live.soll > 0 ? `von ${hm(live.soll)} Std.` : 'kein Tagessoll'}</span>
@@ -72,8 +72,8 @@ export function Uebersicht() {
       <div class="stats">
         <Stat label="Arbeitsstunden" value={hm(t.net)} tone="strong" />
         <Stat label="Überstunden" value={hm(t.overtime, true)} tone="strong" />
-        <Stat label="Krankheitstage" value={String(t.krank)} tone="strong" />
-        <Stat label="Urlaubstage" value={String(t.urlaub)} sub={planned.urlaub ? `davon ${planned.urlaub} geplant` : undefined} tone="strong" />
+        <Stat label="Krankheitstage" value={num(t.krank)} tone="strong" />
+        <Stat label="Urlaubstage" value={num(t.urlaub)} sub={planned.urlaub ? `davon ${num(planned.urlaub)} geplant` : undefined} tone="strong" />
       </div>
       {t.missing > 0 && <p class="muted missing-line"><Icon name="missing" size={18} /> {dayCount(t.missing)} ohne Eintrag. Fehlende Zeiten kannst du im Kalender nachtragen.</p>}
 

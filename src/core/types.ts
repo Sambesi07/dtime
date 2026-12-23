@@ -3,6 +3,14 @@ import type { ISODate } from './time';
 /** Ganztägige Tagesarten, die im Tag gespeichert werden */
 export type Kind = 'krank' | 'schlechtwetter' | 'urlaub' | 'feiertag';
 
+/**
+ * Halbe Tage gibt es bei Urlaub und Feiertag. Der Wert sagt, was in der anderen Hälfte ist.
+ * Halber Feiertag mit halbem Urlaub wird immer als Feiertag mit `half: 'urlaub'` gespeichert.
+ */
+export type Half = 'arbeit' | 'urlaub';
+export const cleanHalf = (kind: string | null, half: Half | null | undefined): Half | null =>
+  !half || (kind !== 'urlaub' && kind !== 'feiertag') ? null : kind === 'urlaub' ? 'arbeit' : half;
+
 export interface Break {
   start: number;
   end: number | null;
@@ -48,6 +56,8 @@ export interface DayRecord {
   profileId: string;
   date: ISODate;
   kind: Kind | null;
+  /** fehlt bei ganzen Tagen und in älteren Daten */
+  half?: Half | null;
   weather: 'none' | 'rest' | 'fixed';
   weatherMin: number;
   note: string;
@@ -56,9 +66,13 @@ export interface DayRecord {
   updatedAt: number;
 }
 
+/** Zeitraum, der sich jedes Jahr wiederholt. Beginn und Ende sind je eine KW oder ein Datum. */
 export interface WeekRange {
   from: number;
   to: number;
+  /** 'MM-TT'. Wenn gesetzt, gilt dieser Tag statt der KW. */
+  fromDay?: string | undefined;
+  toDay?: string | undefined;
 }
 
 export interface Schedule {

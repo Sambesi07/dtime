@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { Totals } from '../../core/calc';
-import { dec, deDate, deDateShort, hm } from '../../core/format';
+import { dec, deDate, deDateShort, hm, num } from '../../core/format';
 import { fileSafe, monthReport, reportCsv, yearReport, type ReportRow } from '../../core/report';
 import { addMonths, monthStart } from '../../core/time';
 import { Icon } from '../icons';
@@ -23,8 +23,8 @@ const Sums = ({ t, balance }: { t: Totals; balance: number }) => {
         <thead class="sr"><tr><th>Wert</th><th>Stunden</th><th>Dezimal</th></tr></thead>
         <tbody>
           {rows.map(([k, a, b]) => <tr key={k}><th scope="row">{k}</th><td class="num-tab"><strong>{a}</strong></td><td class="num-tab muted">{b}</td></tr>)}
-          <tr><th scope="row">Krankheitstage</th><td><strong>{t.krank}</strong></td><td /></tr>
-          <tr><th scope="row">Urlaubstage</th><td><strong>{t.urlaub}</strong></td><td /></tr>
+          <tr><th scope="row">Krankheitstage</th><td><strong>{num(t.krank)}</strong></td><td /></tr>
+          <tr><th scope="row">Urlaubstage</th><td><strong>{num(t.urlaub)}</strong></td><td /></tr>
         </tbody>
       </table>
     </section>
@@ -132,7 +132,7 @@ export function Nachweis({ onSettings }: { onSettings: () => void }) {
           {whole!.months.map((m) => (
             <li key={m.from}>
               <button type="button" class="card card-btn" onClick={() => { setRef(m.from); setMode('monat'); }}>
-                <span><strong>{m.title}</strong><small>{m.totals.workDays} Arbeitstage, {m.totals.krank} krank, {m.totals.urlaub} Urlaub</small></span>
+                <span><strong>{m.title}</strong><small>{m.totals.workDays} Arbeitstage, {num(m.totals.krank)} krank, {num(m.totals.urlaub)} Urlaub</small></span>
                 <span class="month-num num-tab"><strong>{hm(m.totals.net)}</strong><small>{hm(m.totals.overtime, true)} Überst.</small></span>
                 <Icon name="right" size={20} />
               </button>

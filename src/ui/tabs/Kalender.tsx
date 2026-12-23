@@ -17,7 +17,7 @@ const Row = memo(function Row({ d, today, onOpen }: { d: DayResult; today: ISODa
   return (
     <button
       type="button"
-      class={`day tint-${tones[0]} ${d.date === today ? 'today' : ''}`}
+      class={`day tint-${tones[0]!.replace('half-', '')} ${d.half && d.status !== 'work' ? `halved-${d.half}` : ''} ${d.date === today ? 'today' : ''}`}
       data-date={d.date}
       aria-label={`${WEEKDAYS[wd]}, ${deDate(d.date)}${d.date === today ? ', heute' : ''}: ${label || 'kein Eintrag'}${d.net ? `, ${hm(d.net)} Stunden` : ''}`}
       onClick={() => onOpen(d.date)}
@@ -27,7 +27,7 @@ const Row = memo(function Row({ d, today, onOpen }: { d: DayResult; today: ISODa
         <small>{d.date === today ? 'Heute' : WEEKDAYS_SHORT[wd]}</small>
       </span>
       <span class="day-text">
-        <span>{label}</span>
+        <span>{label.replace(/½ /g, '½\u00a0')}</span>
         {(d.locations.length > 0 || d.record?.note) && <small>{d.locations.join(', ') || d.record?.note}</small>}
       </span>
       {(d.net > 0 || d.weather > 0) && (
@@ -135,8 +135,8 @@ const matches = (d: DayResult, f: Filter): boolean => {
   if (f === 'schlechtwetter') return d.weather > 0;
   if (f === 'ausgleich') return d.timeOff > 0;
   if (f === 'bearbeitet') return d.edited;
-  if (f === 'fehlt') return d.status === 'fehlt';
-  return d.kind === f;
+  if (f === 'fehlt') return d.missing;
+  return d.kind === f || d.half === f;
 };
 
 function SearchSheet({ onClose, onOpen }: { onClose: () => void; onOpen: (d: ISODate) => void }) {

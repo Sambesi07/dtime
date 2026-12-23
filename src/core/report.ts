@@ -1,6 +1,6 @@
 /** Zeilen für Stundennachweis, PDF und CSV aus einer gemeinsamen Quelle */
 import { totals, type DayResult, type Evaluation, type Totals } from './calc';
-import { dec, deDate, hm, MONTHS, statusLabel, WEEKDAYS_SHORT } from './format';
+import { dec, deDate, hm, MONTHS, num, statusLabel, WEEKDAYS_SHORT } from './format';
 import { clock, dateOf, isoWeek, monthEnd, weekday, yearEnd, type ISODate } from './time';
 import type { Running } from './types';
 
@@ -93,7 +93,7 @@ function rowCells(r: ReportRow): string[] {
 
 const sumCells = (label: string, t: Totals): string[] => [
   '', label, '', '', '', h(t.pause), h(t.net), d2(t.net), h(t.soll), d2(t.soll), h(t.overtime), d2(t.overtime), h(t.weather), d2(t.weather),
-  `Krank ${t.krank}, Urlaub ${t.urlaub}`, '', '', '', '',
+  `Krank ${num(t.krank)}, Urlaub ${num(t.urlaub)}`, '', '', '', '',
 ];
 
 const toCsv = (rows: string[][]): string => '\uFEFF' + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';

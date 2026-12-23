@@ -4,7 +4,7 @@ import { useContext, useEffect, useId, useMemo, useRef, useState } from 'preact/
 import { evaluate, type Evaluation } from '../core/calc';
 import { hm, parseDuration } from '../core/format';
 import { dateOf } from '../core/time';
-import { UserError, type AppData } from '../core/types';
+import { cleanHalf, UserError, type AppData, type Half } from '../core/types';
 import { Icon, type IconName } from './icons';
 
 /* ---------- Daten ---------- */
@@ -283,6 +283,27 @@ export function Segmented<T extends string>(p: { label: string; value: T; option
   );
 }
 
+/** Ganzer oder halber Tag, nur bei Urlaub und Feiertag */
+export function HalfPicker({ kind, value, onChange }: { kind: string | null; value: Half | null; onChange: (v: Half | null) => void }) {
+  if (kind !== 'urlaub' && kind !== 'feiertag') return null;
+  const v = cleanHalf(kind, value) ?? 'ganz';
+  return (
+    <>
+      <Segmented
+        label="Umfang"
+        value={v}
+        options={kind === 'urlaub' ? [['ganz', 'Ganzer Tag'], ['arbeit', 'Halber Tag']] : [['ganz', 'Ganzer Tag'], ['arbeit', '½ + Arbeit'], ['urlaub', '½ + Urlaub']]}
+        onChange={(x: Half | 'ganz') => onChange(x === 'ganz' ? null : x)}
+      />
+      {v !== 'ganz' && (
+        <p class="muted">
+          {v === 'urlaub' ? 'Der ganze Tag ist frei, dafür wird ein halber Urlaubstag abgezogen.' : `Die Hälfte des Tagessolls wird angerechnet, die andere Hälfte arbeitest du.${kind === 'urlaub' ? ' Es wird ein halber Urlaubstag abgezogen.' : ''}`}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function Toggle(p: { label: string; hint?: string; icon?: IconName; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label class={`toggle ${p.checked ? 'on' : ''}`}>
@@ -322,36 +343,19 @@ export function Pager(p: { label: string; onPrev: () => void; onNext: () => void
   );
 }
 
-/* ---------- Fortschrittsring aus den Segmenten des Logos ---------- */
+/* ---------- Fortschrittsring ---------- */
 
-const SEGMENTS = 20;
-const PITCH = 360 / SEGMENTS;
-const WIDTH = (PITCH * 2) / 3;
-
-function wedge(from: number, to: number, r: number, R: number): string {
-  const p = (rad: number, deg: number) => {
-    const a = (deg * Math.PI) / 180;
-    return `${(rad * Math.sin(a)).toFixed(2)} ${(-rad * Math.cos(a)).toFixed(2)}`;
-  };
-  return `M${p(R, from)}A${R} ${R} 0 0 1 ${p(R, to)}L${p(r, to)}A${r} ${r} 0 0 0 ${p(r, from)}Z`;
-}
-
-export function Dial({ value, live, inner = 82, label, children }: { value: number; live?: boolean; inner?: number; label: string; children: ComponentChildren }) {
-  const filled = Math.max(0, Math.min(1, value)) * SEGMENTS;
-  const active = Math.min(SEGMENTS - 1, Math.floor(filled));
+/** Die Füllung ragt außen etwas über die graue Spur hinaus. Umfang ist auf 100 normiert. */
+export function Dial({ value, label, children }: { value: number; label: string; children: ComponentChildren }) {
+  const filled = Math.max(0, Math.min(1, value)) * 100;
   return (
     <div class="dial">
       <svg viewBox="-100 -100 200 200" role="img" aria-label={label}>
-        {Array.from({ length: SEGMENTS }, (_, i) => {
-          const from = i * PITCH + (PITCH - WIDTH) / 2;
-          const part = Math.max(0, Math.min(1, filled - i));
-          return (
-            <g key={i}>
-              <path class={`seg ${live && i === active ? 'seg-live' : ''}`} d={wedge(from, from + WIDTH, inner, 100)} />
-              {part > 0 && <path class="seg-on" d={wedge(from, from + WIDTH * part, inner, 100)} />}
-            </g>
-          );
-        })}
+        <defs>
+          <linearGradient id="dial-fill" gradientUnits="userSpaceOnUse" x1="100" y1="0" x2="-100" y2="0"><stop offset="0" stop-color="#dcff55" /><stop offset="1" stop-color="#a3d100" /></linearGradient>
+        </defs>
+        <circle class="dial-track" r="83" />
+        {filled > 0 && <circle class="dial-fill" r="86" pathLength={100} transform="rotate(-90)" stroke="url(#dial-fill)" style={filled < 100 ? { strokeDasharray: `${filled.toFixed(2)} 100` } : { animation: 'none' /* geschlossener Kreis ohne Naht */ }} />}
       </svg>
       <div class="dial-center">{children}</div>
     </div>

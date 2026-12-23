@@ -1,7 +1,7 @@
 /** Stundennachweis als PDF, A4 hoch, vollständig auf dem Gerät erzeugt */
 import { jsPDF } from 'jspdf';
 import type { Totals } from '../core/calc';
-import { dec, deDate, hm } from '../core/format';
+import { dec, deDate, hm, num } from '../core/format';
 import type { MonthReport, ReportRow } from '../core/report';
 import { isoWeek, type ISODate } from '../core/time';
 
@@ -166,8 +166,8 @@ export function buildPdf(o: PdfInput, assets: PdfAssets): jsPDF {
       ['Überstunden', both(t.overtime, true)],
       ['Schlechtwetterstunden', both(t.weather)],
       ['Angerechnete Zeit gesamt', both(t.credit)],
-      ['Krankheitstage', String(t.krank)],
-      ['Urlaubstage', String(t.urlaub)],
+      ['Krankheitstage', num(t.krank)],
+      ['Urlaubstage', num(t.urlaub)],
       ['Überstundenstand', both(balance, true)],
     ];
     const cw = (W - 2 * M) / 4;
@@ -223,7 +223,7 @@ export function buildPdf(o: PdfInput, assets: PdfAssets): jsPDF {
     tableHead(cols);
     const both = (m: number, sign = false) => `${hm(m, sign)}  (${dec(m)})`;
     const row = (label: string, t: Totals, bold: boolean) => {
-      const cells = [label, String(t.workDays), both(t.net), both(t.soll), both(t.overtime, true), both(t.weather), String(t.krank), String(t.urlaub), String(t.feiertag)];
+      const cells = [label, String(t.workDays), both(t.net), both(t.soll), both(t.overtime, true), both(t.weather), num(t.krank), num(t.urlaub), num(t.feiertag)];
       let x = M;
       if (bold) {
         doc.setFillColor('#ececec');

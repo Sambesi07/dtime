@@ -11,7 +11,7 @@ Arbeitszeiterfassung für das Handwerk, mit Schlechtwetter für Dachdecker. DTim
 3. Wähle **Zum Home-Bildschirm**. Siehst du den Schalter „Als Web-App öffnen“, lass ihn an. Tippe dann auf **Hinzufügen**.
 4. Öffne DTime ab jetzt **nur noch über das Symbol auf dem Home-Bildschirm**. Safari und die App auf dem Home-Bildschirm können getrennte Daten haben.
 5. Öffne die App einmal mit Internet. Danach startet sie auch im Flugmodus.
-6. Trage unter **Einstellungen** deinen Namen und deine Sollstunden ein.
+6. Trage unter **Einstellungen** deinen Namen und deine Sollstunden ein. Sommer und Winter kannst du nach KW oder Datum abgrenzen, auch gemischt.
 
 ## Sicherung erstellen
 
@@ -62,6 +62,8 @@ Lade geänderte Dateien genauso hoch. Die App zeigt dann „Neue Version verfüg
 | Überstunden | Netto plus angerechnete Abwesenheit minus Tagessoll |
 | Krank, Urlaub, Feiertag, Schlechtwetter | Tagessoll wird angerechnet, 0 Überstunden |
 | Rest Schlechtwetter | Nur die fehlende Zeit bis zum Soll, 0 Überstunden |
+| Halber Feiertag oder halber Urlaub | Die Hälfte des Solls wird angerechnet, die andere Hälfte arbeitest du. Zählt als 0,5 Tage |
+| Halber Feiertag mit halbem Urlaub | Ganzer Tag frei, 0,5 Urlaubstage werden abgezogen |
 | Arbeit an Feiertag oder freiem Wochenende | Zählt vollständig als Überstunden |
 | Krank oder Urlaub nach angefangener Arbeit | Nur der Rest bis zum Soll wird angerechnet |
 | Überstunden als Freizeit | Gehen einmal vom Stand ab, der Tag bleibt bei 0 |

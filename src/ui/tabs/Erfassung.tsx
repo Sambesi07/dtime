@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'preact/hooks';
 import { computeDay, elapsedMs, expectedEnd, FORGOTTEN_MS, isPaused, planAbsence, suggestPause, type Evaluation } from '../../core/calc';
-import { cleanName, dayCount, deDate, hm, hms, KIND_LABEL, longDate, nameKey, statusLabel, WEEKDAYS_SHORT } from '../../core/format';
+import { cleanName, dayCount, deDate, hm, hms, KIND_LABEL, kindLabel, longDate, nameKey, num, statusLabel, WEEKDAYS_SHORT } from '../../core/format';
 import { addDays, clock, dateOf, HOUR, toUtc, weekday } from '../../core/time';
-import type { Kind, Running } from '../../core/types';
+import { cleanHalf, type Half, type Kind, type Running } from '../../core/types';
 import * as store from '../../data/store';
 import { Icon, KindSymbol, weatherTone, type Tone } from '../icons';
-import { ask, Count, Dial, Minutes, Note, run, Sheet, toast, Toggle, useData, useNow } from '../kit';
+import { ask, Count, HalfPicker, Minutes, Note, run, Sheet, toast, Toggle, useData, useNow } from '../kit';
 
 /** Schon gespeicherte Blöcke des Tages, zu dem die Erfassung gehört */
 function booked(ev: Evaluation, date: string) {
@@ -19,8 +19,8 @@ export function useLive(now: number) {
   const date = r ? dateOf(r.start) : ev.today;
   const b = booked(ev, date);
   const ms = (r ? elapsedMs(r, now) : 0) + b.net * 60_000;
-  const holiday = b.day.kind === 'feiertag';
-  const soll = holiday ? 0 : b.day.soll;
+  const holiday = b.day.kind === 'feiertag' && !b.day.half;
+  const soll = b.day.workSoll;
   const end =
     r && soll > 0
       ? expectedEnd({
@@ -71,17 +71,25 @@ export function Erfassung() {
         ) : (
           <>
             <strong class="huge num-tab">{hm(day.net)}</strong>
-            <p class="muted">{day.net > 0 ? 'Std. heute gearbeitet' : live.holiday ? 'Heute ist Feiertag' : day.soll > 0 ? `Heute sind ${hm(day.soll)} Std. geplant` : 'Heute sind keine Stunden geplant'}</p>
+            <p class="muted">{day.net > 0 ? 'Std. heute gearbeitet' : live.holiday ? 'Heute ist Feiertag' : live.soll > 0 ? `Heute sind ${hm(live.soll)} Std. geplant` : 'Heute sind keine Stunden geplant'}</p>
           </>
         )}
       </div>
 
-      <Dial value={live.progress} live={active && !paused} label={`${Math.round(live.progress * 100)} Prozent des Tagessolls`}>
-        <button type="button" class={`big ${active ? 'big-stop' : 'big-start'}`} onClick={press} disabled={busy}>
-          <Icon name={active ? 'stop' : 'play'} size={40} />
-          {active ? 'Stopp' : 'Start'}
-        </button>
-      </Dial>
+      <button type="button" class={`tact ${active ? 'on' : ''} ${paused ? 'rest' : ''}`} onClick={press} disabled={busy}>
+        <span class="tact-ring" aria-hidden="true" />
+        <span class="tact-cap">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <defs>
+              <linearGradient id="tact-play" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dcff55" /><stop offset="1" stop-color="#a6d600" /></linearGradient>
+              <linearGradient id="tact-stop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a55" /><stop offset="1" stop-color="#d31f25" /></linearGradient>
+            </defs>
+            <path class="tact-play" d="M15 9.5v29L39.5 24z" fill="url(#tact-play)" stroke="url(#tact-play)" stroke-width="4" stroke-linejoin="round" />
+            <rect class="tact-stop" x="9" y="9" width="30" height="30" rx="4.5" fill="url(#tact-stop)" />
+          </svg>
+          <span>{active ? 'Stopp' : 'Start'}</span>
+        </span>
+      </button>
 
       <div class="start-info">
         {active && (
@@ -110,7 +118,7 @@ export function Erfassung() {
         <button type="button" class="tile" onClick={() => setSheet('weg')}>
           <Icon name="away" />
           <span>Abwesenheit</span>
-          <small>{day.kind ? `Heute: ${KIND_LABEL[day.kind]}` : 'Eintragen'}</small>
+          <small>{day.kind ? `Heute: ${kindLabel(day.kind, day.half)}` : 'Eintragen'}</small>
         </button>
       </div>
 
@@ -143,7 +151,7 @@ function StopSheet({ r }: { r: Running }) {
     soll,
     season,
     entries: [...before.day.entries, { start: r.start, end, pauseMin: Math.max(0, pause - before.pause) }],
-    record: { kind, weather: rest ? 'rest' : 'none', weatherMin: 0 },
+    record: { kind, half: before.day.half, weather: rest ? 'rest' : 'none', weatherMin: 0 },
     open: false,
   });
   const reversed = end <= r.start;
@@ -325,6 +333,8 @@ const KINDS: Kind[] = ['krank', 'schlechtwetter', 'urlaub', 'feiertag'];
 function AbsenceSheet({ onClose }: { onClose: () => void }) {
   const { ev } = useData();
   const [kind, setKind] = useState<Kind | null>(null);
+  const [picked, setHalf] = useState<Half | null>(null);
+  const half = cleanHalf(kind, picked);
   const [many, setMany] = useState(false);
   const [count, setCount] = useState(2);
   const [start, setStart] = useState(ev.today);
@@ -332,13 +342,15 @@ function AbsenceSheet({ onClose }: { onClose: () => void }) {
   const tone = (k: Kind): Tone => (k === 'schlechtwetter' ? weatherTone(ev.target(ev.today)) : k);
 
   const steps = useMemo(
-    () => (kind && start ? planAbsence(ev, many ? start : ev.today, many ? count : 1, kind, (d) => (d.net > 0 ? `${hm(d.net)} Std. ${statusLabel(d)}` : statusLabel(d))) : []),
-    [ev, kind, many, count, start],
+    () => (kind && start ? planAbsence(ev, many ? start : ev.today, many ? count : 1, kind, (d) => (d.net > 0 ? `${hm(d.net)} Std. ${statusLabel(d)}` : statusLabel(d)), half) : []),
+    [ev, kind, half, many, count, start],
   );
   // „Heute“ meint nur heute: ohne Sollstunden gibt es nichts anzurechnen
   const plan = many ? steps : steps.filter((s) => s.date === ev.today);
   const conflicts = plan.filter((s) => s.action === 'conflict');
   const write = plan.filter((s) => s.action === 'set' || (s.action === 'conflict' && replace));
+
+  const vacation = kind === 'urlaub' ? write.reduce((s, x) => s + (x.merge || half ? 0.5 : 1), 0) : 0;
 
   if (!kind) {
     return (
@@ -364,8 +376,8 @@ function AbsenceSheet({ onClose }: { onClose: () => void }) {
           class="btn primary"
           disabled={!write.length}
           onClick={async () => {
-            if (await run(() => store.applyAbsence(plan, kind, replace))) {
-              toast(`${KIND_LABEL[kind]}: ${dayCount(write.length)} eingetragen`);
+            if (await run(() => store.applyAbsence(plan, kind, replace, half))) {
+              toast(`${kindLabel(kind, half)}: ${dayCount(write.length)} eingetragen`);
               onClose();
             }
           }}
@@ -378,6 +390,7 @@ function AbsenceSheet({ onClose }: { onClose: () => void }) {
         <button type="button" class="chip big-chip" aria-pressed={!many} onClick={() => setMany(false)}>Heute</button>
         <button type="button" class="chip big-chip" aria-pressed={many} onClick={() => setMany(true)}>Mehrere Tage</button>
       </div>
+      <HalfPicker kind={kind} value={half} onChange={setHalf} />
       {many && (
         <div class="card soft">
           <Count label="Anzahl Arbeitstage" value={count} min={1} max={250} onChange={setCount} />
@@ -398,7 +411,7 @@ function AbsenceSheet({ onClose }: { onClose: () => void }) {
           <li key={s.date} class={`plan-${s.action}`}>
             <span class="num-tab">{WEEKDAYS_SHORT[weekday(s.date)]} {deDate(s.date)}</span>
             <span>
-              {s.action === 'set' && <><Icon name="check" size={18} /> wird eingetragen</>}
+              {s.action === 'set' && <><Icon name="check" size={18} /> {s.merge ? '½ Feiertag + ½ Urlaub' : half ? `${kindLabel(kind, half)} wird eingetragen` : 'wird eingetragen'}</>}
               {s.action === 'free' && 'frei, zählt nicht'}
               {s.action === 'holiday' && 'Feiertag, zählt nicht'}
               {s.action === 'conflict' && `${s.existing}, ${replace ? 'wird ersetzt' : 'bleibt'}`}
@@ -406,6 +419,7 @@ function AbsenceSheet({ onClose }: { onClose: () => void }) {
           </li>
         ))}
       </ul>
+      {vacation > 0 && vacation !== write.length && <p class="muted">Abgezogen werden {num(vacation)} Urlaubstage.</p>}
       {!many && plan[0]?.action === 'free' && <p class="muted">Heute sind keine Sollstunden eingestellt, deshalb wird nichts angerechnet.</p>}
     </Sheet>
   );

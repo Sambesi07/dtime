@@ -3,6 +3,7 @@ import { overlaps } from './calc';
 import { nameKey } from './format';
 import { isValidDate } from './time';
 import {
+  cleanHalf,
   dayId,
   defaultMeta,
   defaultSchedule,
@@ -20,7 +21,8 @@ import {
   type WeekRange,
 } from './types';
 
-export const BACKUP_FORMAT = 1;
+/** 2: halbe Tage. Ältere Apps würden daraus ganze machen und lehnen die Datei deshalb ab. */
+export const BACKUP_FORMAT = 2;
 
 export function toBackup(data: AppData, now: number): string {
   return JSON.stringify({ app: 'DTime', format: BACKUP_FORMAT, exportedAt: new Date(now).toISOString(), data }, null, 1);
@@ -110,7 +112,9 @@ export function parseBackup(text: string): Backup {
     };
     const weeks = (v: unknown, a: string): WeekRange => {
       const o = obj(v, a);
-      return { from: num(o.from, a, 1, 53), to: num(o.to, a, 1, 53) };
+      const day = (x: unknown) => (x === undefined || x === null ? undefined : date(`2025-${str(x, a, 5)}`, a).slice(5));
+      const [fromDay, toDay] = [day(o.fromDay), day(o.toDay)];
+      return { from: num(o.from, a, 1, 53), to: num(o.to, a, 1, 53), ...(fromDay ? { fromDay } : {}), ...(toDay ? { toDay } : {}) };
     };
     const schedules = unique(
       list(d.schedules, 'Sollstunden', (o, a): Schedule => ({
@@ -150,11 +154,13 @@ export function parseBackup(text: string): Backup {
         const profileId = profile(o.profileId, a);
         const day = date(o.date, a);
         if (!Array.isArray(o.tags)) throw new Bad(a);
+        const kind = oneOf(o.kind, [null, 'krank', 'schlechtwetter', 'urlaub', 'feiertag'] as const, a);
         return {
           id: dayId(profileId, day),
           profileId,
           date: day,
-          kind: oneOf(o.kind, [null, 'krank', 'schlechtwetter', 'urlaub', 'feiertag'] as const, a),
+          kind,
+          half: cleanHalf(kind, oneOf(o.half ?? null, [null, 'arbeit', 'urlaub'] as const, a)),
           weather: oneOf(o.weather, ['none', 'rest', 'fixed'] as const, a),
           weatherMin: num(o.weatherMin, a, 0, 1440),
           note: str(o.note, a),

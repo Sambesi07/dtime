@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { totals } from '../../core/calc';
 import { parseBackup, toBackup, type Backup } from '../../core/backup';
-import { dayCount, deDate, hm, WEEKDAYS } from '../../core/format';
+import { dayCount, deDate, hm, WEEKDAYS, num } from '../../core/format';
 import { allTimesCsv } from '../../core/report';
-import { checkWeeks, scheduleFor, seasonOfWeek } from '../../core/schedule';
+import { checkPeriods, periodIn, restOfYear, scheduleFor, seasonOf } from '../../core/schedule';
 import { clock, dateOf, isoWeek, monthStart, yearEnd, yearStart } from '../../core/time';
 import { evaluate } from '../../core/calc';
 import type { AppData, Place, Schedule, WeekRange } from '../../core/types';
@@ -82,7 +82,7 @@ export function Einstellungen({ onInstallHelp }: { onInstallHelp: () => void }) 
   useEffect(() => void readPersist(false).catch(() => setPersisted(null)), []);
 
   const schedule = scheduleFor(ev.today, data.schedules.filter((s) => s.profileId === p.id));
-  const season = seasonOfWeek(isoWeek(ev.today).week, schedule);
+  const season = seasonOf(ev.today, schedule);
   const weekSum = (season === 'sommer' ? schedule.summer : schedule.winter).reduce((a, b) => a + b, 0);
 
   const pickFile = async (file: File | undefined) => {
@@ -181,12 +181,55 @@ function ProfileNumbers() {
     <>
       <Minutes label="Standardpausenzeit" value={pause} max={240} onChange={setPause} />
       <Count label="Urlaubsanspruch pro Jahr in Tagen" value={days} max={366} onChange={setDays} />
-      <p class="muted">{ev.today.slice(0, 4)}: {dayCount(used)} genommen oder geplant, <strong>{days - used} übrig</strong></p>
+      <p class="muted">{ev.today.slice(0, 4)}: {dayCount(used)} genommen oder geplant, <strong>{num(days - used)} übrig</strong></p>
     </>
   );
 }
 
 /* ---------- Sollstunden ---------- */
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'März', 'Apr', 'Mai', 'Juni', 'Juli', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** Beginn oder Ende eines Zeitraums, wahlweise als KW oder als Datum */
+function Edge({ side, range, year, onChange }: { side: 'from' | 'to'; range: WeekRange; year: number; onChange: (r: WeekRange) => void }) {
+  const word = side === 'from' ? 'Von' : 'Bis';
+  const key = side === 'from' ? 'fromDay' : 'toDay';
+  const day = range[key];
+  const [m, d] = (day ?? '01-01').split('-').map(Number) as [number, number];
+  const last = new Date(Date.UTC(2025, m, 0)).getUTCDate();
+  const setDay = (month: number, n: number) => {
+    const value = `${two(month)}-${two(Math.min(n, new Date(Date.UTC(2025, month, 0)).getUTCDate()))}`;
+    onChange({ ...range, [side]: isoWeek(`${year}-${value}`).week, [key]: value });
+  };
+  const setMode = (mode: 'kw' | 'datum') => {
+    if (mode === (day ? 'datum' : 'kw')) return;
+    if (mode === 'kw') return onChange({ ...range, [key]: undefined });
+    // Das Datum beginnt dort, wo die KW gerade liegt
+    const at = side === 'from' ? periodIn({ from: range.from, to: range.from }, year).from : periodIn({ from: range.to, to: range.to }, year).to;
+    setDay(Number(at.slice(5, 7)), Number(at.slice(8)));
+  };
+  return (
+    <div class="edge">
+      <Segmented label={`${word}: KW oder Datum`} value={day ? 'datum' : 'kw'} options={[['kw', 'KW'], ['datum', 'Datum']]} onChange={setMode} />
+      {day ? (
+        <div class="field" role="group" aria-label={`${word} Datum`}>
+          <span>{word} Datum</span>
+          <div class="day-month">
+            <select aria-label={`${word} Tag`} value={d} onChange={(e) => setDay(m, Number(e.currentTarget.value))}>
+              {Array.from({ length: last }, (_, i) => <option key={i} value={i + 1}>{i + 1}.</option>)}
+            </select>
+            <select aria-label={`${word} Monat`} value={m} onChange={(e) => setDay(Number(e.currentTarget.value), d)}>
+              {MONTHS_SHORT.map((t, i) => <option key={t} value={i + 1}>{t}</option>)}
+            </select>
+          </div>
+        </div>
+      ) : (
+        <Count label={`${word} KW`} value={range[side]} min={1} max={53} onChange={(v) => onChange({ ...range, [side]: v })} />
+      )}
+    </div>
+  );
+}
 
 const isEmpty = (d: AppData, profileId: string) => ![...d.entries, ...d.days, ...d.adjustments].some((x) => x.profileId === profileId);
 
@@ -195,13 +238,18 @@ function ScheduleSheet({ onClose }: { onClose: () => void }) {
   const id = ev.profile.id;
   const all = data.schedules.filter((s) => s.profileId === id).sort((a, b) => (a.validFrom < b.validFrom ? 1 : -1));
   const current = scheduleFor(ev.today, all);
-  const [tab, setTab] = useState<'sommer' | 'winter'>(seasonOfWeek(isoWeek(ev.today).week, current));
+  const [tab, setTab] = useState<'sommer' | 'winter'>(seasonOf(ev.today, current));
   const [draft, setDraft] = useState<Schedule>(current);
   const fresh = isEmpty(data, id);
   const [from, setFrom] = useState(ev.today);
   const hours = tab === 'sommer' ? draft.summer : draft.winter;
   const weeks = tab === 'sommer' ? draft.summerWeeks : draft.winterWeeks;
-  const problems = checkWeeks(draft.summerWeeks, draft.winterWeeks);
+  const year = Number(ev.today.slice(0, 4));
+  const problems = useMemo(() => checkPeriods(draft.summerWeeks, draft.winterWeeks, year), [draft.summerWeeks, draft.winterWeeks, year]);
+  const other = tab === 'sommer' ? 'Winter' : 'Sommer';
+  const joined = tab === 'sommer' ? { summerWeeks: weeks, winterWeeks: restOfYear(weeks) } : { summerWeeks: restOfYear(weeks), winterWeeks: weeks };
+  const period = periodIn(weeks, year);
+  const byWeek = [draft.summerWeeks, draft.winterWeeks].some((r) => !r.fromDay || !r.toDay);
   const same = (s: Schedule) => JSON.stringify([s.summer, s.winter, s.summerWeeks, s.winterWeeks]);
   const dirty = same(draft) !== same(current);
 
@@ -226,11 +274,14 @@ function ScheduleSheet({ onClose }: { onClose: () => void }) {
     <Sheet title="Wöchentliche Sollstunden" onClose={close} footer={<button type="button" class="btn primary" disabled={!dirty || problems.length > 0} onClick={save}>Speichern</button>}>
       <Segmented label="Jahreszeit" value={tab} options={[['sommer', 'Sommer'], ['winter', 'Winter']]} onChange={setTab} />
       <div class="weeks">
-        <Count key={`${tab}v`} label="Von KW" value={weeks.from} min={1} max={53} onChange={(v) => setWeeks({ ...weeks, from: v })} />
-        <Count key={`${tab}b`} label="Bis KW" value={weeks.to} min={1} max={53} onChange={(v) => setWeeks({ ...weeks, to: v })} />
+        <Edge key={`${tab}v`} side="from" range={weeks} year={year} onChange={setWeeks} />
+        <Edge key={`${tab}b`} side="to" range={weeks} year={year} onChange={setWeeks} />
       </div>
       {problems.map((t) => <Note bad key={t}>{t}</Note>)}
-      <p class="muted">KW 53 gehört immer zum Winter.</p>
+      {problems.length > 0 && checkPeriods(joined.summerWeeks, joined.winterWeeks, year).length === 0 && (
+        <button type="button" class="btn" onClick={() => setDraft({ ...draft, ...joined })}>{other} passend anschließen</button>
+      )}
+      <p class="muted">Gilt jedes Jahr, {year} vom {deDate(period.from)} bis {deDate(period.to)}.{byWeek ? ' KW 53 gehört immer zum Winter.' : ''}</p>
       <div class="week-hours">
         {WEEKDAYS.map((w, i) => <Duration key={`${tab}${w}`} label={w} value={hours[i]!} max={1440} onChange={(v) => setHours(i, v)} />)}
       </div>

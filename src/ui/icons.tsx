@@ -60,7 +60,7 @@ export const Logo = () => (
 
 const Tile = ({ tone, children }: { tone: string; children: ComponentChildren }) => <span class={`sym sym-${tone}`}>{children}</span>;
 
-export type Tone = 'work' | 'krank' | 'rain' | 'snow' | 'urlaub' | 'feiertag' | 'ausgleich' | 'free' | 'missing' | 'plain';
+export type Tone = 'work' | 'krank' | 'rain' | 'snow' | 'urlaub' | 'feiertag' | 'ausgleich' | 'free' | 'missing' | 'plain' | 'half-urlaub' | 'half-feiertag';
 
 export const weatherTone = (d: Pick<DayResult, 'season'>): Tone => (d.season === 'winter' ? 'snow' : 'rain');
 
@@ -80,6 +80,10 @@ export const KindSymbol = ({ tone }: { tone: Tone }) => {
       return <Tile tone="urlaub"><b aria-hidden="true">U</b></Tile>;
     case 'feiertag':
       return <Tile tone="feiertag"><b aria-hidden="true">F</b></Tile>;
+    case 'half-urlaub':
+      return <Tile tone="urlaub half"><b aria-hidden="true"><small>½</small>U</b></Tile>;
+    case 'half-feiertag':
+      return <Tile tone="feiertag half"><b aria-hidden="true"><small>½</small>F</b></Tile>;
     case 'ausgleich':
       return <Tile tone="ausgleich"><Icon name="free" /></Tile>;
     case 'missing':
@@ -92,6 +96,15 @@ export const KindSymbol = ({ tone }: { tone: Tone }) => {
 /** Symbole eines Tages, das erste bestimmt die Zeilenfarbe */
 export function dayTones(d: DayResult, today: string): Tone[] {
   const kindTone = (k: DayResult['kind']): Tone => (k === 'schlechtwetter' ? weatherTone(d) : (k as Tone));
+  if (d.half) {
+    const out: Tone[] = d.status === 'work' ? ['work'] : [];
+    out.push(d.kind === 'urlaub' ? 'half-urlaub' : 'half-feiertag');
+    if (d.half === 'urlaub') out.push('half-urlaub');
+    if (d.weather > 0) out.push(weatherTone(d));
+    else if (d.timeOff > 0) out.push('ausgleich');
+    if (d.missing) out.push('missing');
+    return out;
+  }
   switch (d.status) {
     case 'work': {
       const out: Tone[] = ['work'];

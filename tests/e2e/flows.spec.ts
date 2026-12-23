@@ -85,7 +85,7 @@ test('Doppeltes Starten in zwei Fenstern wird verhindert', async ({ page, contex
   await second.clock.install({ time: new Date('2026-06-01T05:00:00Z') });
   await second.goto('./');
   await expect(button(second, 'Start')).toBeVisible();
-  await page.evaluate(() => document.querySelector<HTMLButtonElement>('.big-start')!.click());
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>('.tact')!.click());
   await expect(button(page, 'Stopp')).toBeVisible();
   await expect(button(second, 'Stopp')).toBeVisible();
 });
@@ -365,3 +365,45 @@ for (const [name, width, height, font] of [['iPhone SE', 320, 568, 17], ['iPhone
     await check('Stopp');
   });
 }
+
+test('Halber Feiertag mit halbem Urlaub: eintragen, Kalender, Übersicht', async ({ page }) => {
+  await open(page, '2026-12-23', '08:00');
+  await page.getByRole('navigation').getByRole('button', { name: 'Kalender' }).click();
+  await page.locator('[data-date="2026-12-24"]').click();
+  await button(page, 'Feiertag').click();
+  await button(page, '½ + Urlaub').click();
+  await button(page, 'Speichern').click();
+  await expect(page.locator('dialog')).toHaveCount(0);
+  await expect(page.locator('[data-date="2026-12-24"]')).toContainText('½ Feiertag + ½ Urlaub');
+  await page.getByRole('navigation').getByRole('button', { name: 'Zeiterfassung' }).click();
+  await button(page, /^Abwesenheit/).click();
+  await button(page, 'Urlaub').click();
+  await button(page, 'Halber Tag').click();
+  await button(page, '1 Tag eintragen').click();
+  await expect(page.locator('dialog')).toHaveCount(0);
+  await expect(page.getByText('Heute sind 3:45 Std. geplant')).toBeVisible();
+  await page.getByRole('navigation').getByRole('button', { name: 'Übersicht' }).click();
+  await expect(page.locator('.stat', { hasText: 'Urlaubstage' }).locator('strong')).toHaveText('1');
+});
+
+test('Sollstunden: Beginn als KW, Ende als Datum', async ({ page }) => {
+  await open(page, '2026-06-15', '18:00');
+  await tab(page, 'Einstellungen');
+  const row = button(page, /^Wöchentliche Sollstunden/);
+  await row.click();
+  await page.getByRole('group', { name: 'Bis: KW oder Datum' }).getByRole('button', { name: 'Datum' }).click();
+  await expect(page.getByLabel('Bis Tag')).toHaveValue('29');
+  await page.getByLabel('Bis Monat').selectOption('Okt');
+  await page.getByLabel('Bis Tag').selectOption('31.');
+  await expect(page.getByText('vom 20.04.2026 bis 31.10.2026')).toBeVisible();
+  await expect(page.getByText('Lücke: 01.11.2026')).toBeVisible();
+  await expect(button(page, 'Speichern')).toBeDisabled();
+  await button(page, 'Winter passend anschließen').click();
+  await expect(page.getByText('Lücke')).toHaveCount(0);
+  await saveSheet(page);
+  await row.click();
+  await button(page, 'Winter').click();
+  await expect(page.getByLabel('Von Tag')).toHaveValue('1');
+  await expect(page.getByLabel('Von Monat')).toHaveValue('11');
+  await expect(page.getByLabel('Bis KW', { exact: true })).toHaveValue('16');
+});

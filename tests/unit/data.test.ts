@@ -299,3 +299,67 @@ describe('Exporte', () => {
 it('frische Daten sind gültig', () => {
   expect(() => parseBackup(toBackup(freshData(1), 1))).not.toThrow();
 });
+
+describe('Halbe Feiertage und Urlaubstage', () => {
+  // 24.12.2026 ist ein Donnerstag mit 7:30 Std. Soll
+  const eve = '2026-12-24';
+  it('halber Feiertag: Hälfte angerechnet, andere Hälfte gearbeitet', async () => {
+    at('2026-12-28', '18:00');
+    await store.saveDay(eve, draft({ kind: 'feiertag', half: 'arbeit' }));
+    expect(ev().day(eve)).toMatchObject({ credit: 225, overtime: 0, workSoll: 225, missing: true });
+    await store.saveDay(eve, draft({ kind: 'feiertag', half: 'arbeit', blocks: [block('07:00', '10:45', { pauseMin: 0 })] }));
+    expect(ev().day(eve)).toMatchObject({ net: 225, credit: 225, overtime: 0, sollCounted: 450, missing: false });
+    const [e] = s().entries;
+    await store.saveDay(eve, draft({ kind: 'feiertag', half: 'arbeit', blocks: [{ ...toBlockDraft(e!), to: '12:00' }] }));
+    expect(ev().day(eve).overtime).toBe(75);
+    await store.saveDay(eve, draft({ kind: 'feiertag', half: 'arbeit', weather: 'rest', blocks: [{ ...toBlockDraft(e!), to: '09:00' }] }));
+    expect(ev().day(eve)).toMatchObject({ net: 120, weather: 105, overtime: 0 });
+    expect(totals(ev().range(eve, eve))).toMatchObject({ feiertag: 0.5, urlaub: 0, workDays: 1 });
+  });
+  it('halber Urlaub und halber Feiertag mit halbem Urlaub zählen je 0,5 Urlaubstage', async () => {
+    await store.saveDay('2026-12-23', draft({ kind: 'urlaub', half: 'arbeit' }));
+    await store.saveDay(eve, draft({ kind: 'feiertag', half: 'urlaub' }));
+    expect(ev().day('2026-12-23')).toMatchObject({ credit: 225, workSoll: 225 });
+    expect(ev().day(eve)).toMatchObject({ credit: 450, overtime: 0 });
+    expect(totals(ev().range('2026-12-23', eve))).toMatchObject({ urlaub: 1, feiertag: 0.5 });
+    const csv = reportCsv([monthReport(ev(), '2026-12-01', null)], 'Max', totals(ev().range(eve, eve)));
+    expect(csv).toContain('½ Feiertag + ½ Urlaub');
+    expect(csv).toContain('Urlaub 0,5');
+  });
+  it('Urlaub über mehrere Tage ergänzt halbe Feiertage und lässt ganze stehen', async () => {
+    await store.saveDay(eve, draft({ kind: 'feiertag', half: 'arbeit' }));
+    await store.saveDay('2026-12-25', draft({ kind: 'feiertag' }));
+    const plan = planAbsence(ev(), '2026-12-23', 3, 'urlaub', () => '');
+    expect(await store.applyAbsence(plan, 'urlaub', false)).toBe(3);
+    expect(day(eve)).toMatchObject({ kind: 'feiertag', half: 'urlaub' });
+    expect(day('2026-12-25')).toMatchObject({ kind: 'feiertag', half: null });
+    expect(totals(ev().range('2026-12-23', '2026-12-28')).urlaub).toBe(2.5);
+  });
+  it('halber Urlaub lässt sich zu schon erfasster Arbeit eintragen, mit Verlauf und Sicherung', async () => {
+    at('2026-06-09', '18:00');
+    await store.saveDay('2026-06-09', draft({ blocks: [block('07:00', '10:45', { pauseMin: 0 })] }));
+    const plan = planAbsence(ev(), '2026-06-09', 1, 'urlaub', () => '', 'arbeit');
+    expect(await store.applyAbsence(plan, 'urlaub', false, 'arbeit')).toBe(1);
+    expect(ev().day('2026-06-09')).toMatchObject({ status: 'work', net: 225, overtime: 0 });
+    await store.saveDay('2026-06-09', draft({ kind: 'urlaub', blocks: s().entries.map(toBlockDraft) }));
+    expect(day('2026-06-09')!.history.at(-1)).toMatchObject({ old: '½ Urlaub', new: 'Urlaub' });
+    await store.saveDay(eve, draft({ kind: 'feiertag', half: 'urlaub' }));
+    const back = parseBackup(toBackup(s(), Date.now())).data;
+    expect(back.days.find((d) => d.date === eve)).toMatchObject({ kind: 'feiertag', half: 'urlaub' });
+  });
+  it('Sicherung behält Zeiträume mit Datum und lehnt ungültige ab', async () => {
+    const { id: _, updatedAt: __, ...rest } = s().schedules[0]!;
+    const summerWeeks = { from: 17, to: 44, toDay: '10-31' };
+    await store.saveSchedule({ ...rest, summerWeeks, winterWeeks: { from: 45, to: 16, fromDay: '11-01' } });
+    const text = toBackup(s(), Date.now());
+    expect(parseBackup(text).data.schedules[0]!.summerWeeks).toEqual(summerWeeks);
+    expect(() => parseBackup(text.replace('10-31', '13-31'))).toThrow('beschädigt');
+  });
+  it('ältere Sicherungen ohne halbe Tage bleiben lesbar', async () => {
+    await store.saveDay(eve, draft({ kind: 'feiertag' }));
+    const old = JSON.parse(toBackup(s(), Date.now()));
+    old.format = 1;
+    for (const d of old.data.days) delete d.half;
+    expect(parseBackup(JSON.stringify(old)).data.days[0]).toMatchObject({ kind: 'feiertag', half: null });
+  });
+});

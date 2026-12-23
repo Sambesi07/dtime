@@ -12,7 +12,7 @@ import {
   totals,
   type DayInput,
 } from '../../src/core/calc';
-import { checkWeeks, seasonOfWeek, targetFor } from '../../src/core/schedule';
+import { checkPeriods, checkWeeks, periodIn, restOfYear, seasonOf, seasonOfWeek, targetFor } from '../../src/core/schedule';
 import { addMonths, clock, dateOf, dayNumber, eachDay, isoWeek, monthEnd, toUtc, weekday } from '../../src/core/time';
 import { dec, hm, parseDuration } from '../../src/core/format';
 import { defaultSchedule, emptyDay, freshData, type AppData, type Entry, type Kind, type Running } from '../../src/core/types';
@@ -206,6 +206,49 @@ describe('Sollstunden, Sommer und Winter', () => {
     expect(targetFor('2026-06-30', [neu, s]).soll).toBe(450);
     expect(targetFor('2026-07-01', [neu, s]).soll).toBe(480);
     expect(targetFor('2026-07-03', [s, neu]).soll).toBe(360);
+  });
+});
+
+describe('Sommer und Winter nach KW oder Datum', () => {
+  const base = defaultSchedule(P);
+  const mit = (summerWeeks: typeof base.summerWeeks) => ({ ...base, summerWeeks, winterWeeks: restOfYear(summerWeeks) });
+  const kinds = {
+    'KW bis Datum': { from: 17, to: 44, toDay: '10-31' },
+    'Datum bis KW': { from: 14, to: 48, fromDay: '04-01' },
+    'Datum bis Datum': { from: 14, to: 44, fromDay: '04-01', toDay: '10-31' },
+  };
+  it.each(Object.entries(kinds))('%s: anschließender Winter ohne Lücke und Überschneidung', (_, r) => {
+    expect(checkPeriods(r, restOfYear(r), 2026)).toEqual([]);
+    expect(checkPeriods(restOfYear(r), r, 2026)).toEqual([]);
+  });
+  it('nur KW: gleiches Ergebnis wie bisher, auch rückwärts angeschlossen', () => {
+    expect(restOfYear(base.summerWeeks)).toEqual(base.winterWeeks);
+    expect(restOfYear(base.winterWeeks)).toEqual(base.summerWeeks);
+    expect(checkPeriods({ from: 18, to: 48 }, base.winterWeeks, 2026)[0]).toContain('Lücke: KW 17');
+  });
+  it('Grenztage stimmen, auch wenn der Sommer über den Jahreswechsel reicht', () => {
+    const s = mit(kinds['KW bis Datum']);
+    expect(['2026-04-19', '2026-04-20', '2026-10-31', '2026-11-01', '2026-12-31', '2027-01-01'].map((d) => seasonOf(d, s))).toEqual(['winter', 'sommer', 'sommer', 'winter', 'winter', 'winter']);
+    const quer = mit({ from: 44, to: 9, fromDay: '11-01', toDay: '02-28' });
+    expect(['2027-10-31', '2027-11-01', '2028-01-01', '2028-02-29', '2028-03-01'].map((d) => seasonOf(d, quer))).toEqual(['winter', 'sommer', 'sommer', 'sommer', 'winter']);
+    expect(targetFor('2026-11-02', [{ ...s, winter: [420, 0, 0, 0, 0, 0, 0] }])).toEqual({ soll: 420, season: 'winter' });
+  });
+  it('eine KW gilt tagesgenau wie im KW-Vergleich', () => {
+    const s = mit({ from: 17, to: 44, toDay: '10-31' });
+    for (let y = 2020; y < 2048; y++) {
+      const { from, to } = periodIn(s.summerWeeks, y);
+      expect(to).toBe(`${y}-10-31`);
+      expect(seasonOf(from, base)).toBe('sommer');
+      expect(seasonOf(new Date(Date.parse(from) - 86_400_000).toISOString().slice(0, 10), base)).toBe('winter');
+    }
+  });
+  it('meldet Lücken, Überschneidungen und unklare Zeiträume mit Datum', () => {
+    const r = kinds['Datum bis Datum'];
+    expect(checkPeriods(r, { from: 45, to: 13, fromDay: '11-03', toDay: '03-31' }, 2026)).toEqual(['Lücke: 01.11.2026 bis 02.11.2026 gehört weder zu Sommer noch zu Winter.']);
+    expect(checkPeriods(r, { from: 45, to: 13, fromDay: '10-31', toDay: '03-31' }, 2026)).toEqual(['Überschneidung: 31.10.2026 gehört zu Sommer und Winter.']);
+    // passt 2026 genau, in anderen Jahren nicht
+    expect(checkPeriods({ from: 17, to: 48, fromDay: '04-20' }, base.winterWeeks, 2026).length).toBeGreaterThan(0);
+    expect(checkPeriods({ from: 17, to: 17, toDay: '04-25' }, base.winterWeeks, 2026)[0]).toContain('zu dicht');
   });
 });
 

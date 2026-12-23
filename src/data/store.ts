@@ -6,6 +6,7 @@ import { cleanName, nameKey } from '../core/format';
 import { targetFor } from '../core/schedule';
 import { addDays, clock, dateOf, type ISODate } from '../core/time';
 import {
+  cleanHalf,
   dayId,
   defaultProfile,
   defaultSchedule,
@@ -16,6 +17,7 @@ import {
   type AppData,
   type DayRecord,
   type Entry,
+  type Half,
   type Kind,
   type Meta,
   type Profile,
@@ -187,7 +189,7 @@ async function removeTimeOff(tx: Tx, profileId: string, date: ISODate): Promise<
 }
 
 /** Arbeitszeiten bleiben immer erhalten, ersetzt wird nur die Tagesart. */
-export const applyAbsence = (steps: AbsenceStep[], kind: Kind, replace: boolean) =>
+export const applyAbsence = (steps: AbsenceStep[], newKind: Kind, replace: boolean, newHalf: Half | null = null) =>
   act(async (tx, now) => {
     const { activeProfileId: profileId } = await getMeta(tx);
     const today = dateOf(now);
@@ -195,19 +197,21 @@ export const applyAbsence = (steps: AbsenceStep[], kind: Kind, replace: boolean)
     for (const s of steps) {
       if (s.action !== 'set' && !(replace && s.action === 'conflict')) continue;
       const day = await getDay(tx, profileId, s.date);
+      const kind = s.merge ? 'feiertag' : newKind;
+      const half = s.merge ? 'urlaub' : cleanHalf(newKind, newHalf);
       const history = [...day.history];
-      if ((day.kind && day.kind !== kind) || s.date < today) {
+      if ((day.kind && (day.kind !== kind || cleanHalf(day.kind, day.half) !== half)) || s.date < today) {
         history.push(
           ...diffDay({
             at: now,
             past: true,
-            before: { entries: [], kind: day.kind, weather: 'none', weatherMin: 0 },
-            after: { blocks: [], kind, weather: 'none', weatherMin: 0 },
+            before: { entries: [], kind: day.kind, half: day.half, weather: 'none', weatherMin: 0 },
+            after: { blocks: [], kind, half, weather: 'none', weatherMin: 0 },
           }),
         );
       }
       await removeTimeOff(tx, profileId, s.date);
-      await tx.objectStore('days').put({ ...day, kind, weather: 'none', weatherMin: 0, history, updatedAt: now });
+      await tx.objectStore('days').put({ ...day, kind, half, weather: 'none', weatherMin: 0, history, updatedAt: now });
       count++;
     }
     return count;
@@ -234,11 +238,15 @@ export const saveDay = (date: ISODate, draft: DayDraft) =>
     const off = adjustments.reduce((s, a) => s + a.minutes, 0);
     const oldKind: DraftKind = day.kind ?? (!before.length && soll > 0 && off >= soll ? 'ausgleich' : null);
 
+    const half = cleanHalf(draft.kind, draft.half);
+    const canWeather = !draft.kind || half === 'arbeit';
+    const weather = canWeather ? draft.weather : 'none';
+
     const changes = diffDay({
       at: now,
       past: date < dateOf(now),
-      before: { entries: before, kind: oldKind, weather: day.weather, weatherMin: day.weatherMin },
-      after: { blocks, kind: draft.kind, weather: draft.weather, weatherMin: draft.weatherMin },
+      before: { entries: before, kind: oldKind, half: day.half, weather: day.weather, weatherMin: day.weatherMin },
+      after: { blocks, kind: draft.kind, half, weather: draft.weather, weatherMin: draft.weatherMin },
     });
 
     const kept = new Set(blocks.map((b) => b.entry?.id));
@@ -260,8 +268,9 @@ export const saveDay = (date: ISODate, draft: DayDraft) =>
     await tx.objectStore('days').put({
       ...day,
       kind: draft.kind === 'ausgleich' ? null : draft.kind,
-      weather: draft.kind ? 'none' : draft.weather,
-      weatherMin: draft.weather === 'fixed' && !draft.kind ? draft.weatherMin : 0,
+      half,
+      weather,
+      weatherMin: weather === 'fixed' ? draft.weatherMin : 0,
       note: draft.note.trim(),
       tags: draft.tags,
       history: [...day.history, ...changes],

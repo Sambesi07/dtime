@@ -1,6 +1,6 @@
 import { isoWeek, weekday, type ISODate } from './time';
 import type { DayResult, Status } from './calc';
-import type { Kind } from './types';
+import type { Half, Kind } from './types';
 
 export const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 export const WEEKDAYS_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -32,7 +32,9 @@ export const deDateShort = (d: ISODate): string => `${d.slice(8)}.${d.slice(5, 7
 export const longDate = (d: ISODate): string => `${WEEKDAYS[weekday(d)]}, ${deDate(d)}`;
 export const monthName = (d: ISODate): string => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
 export const kw = (d: ISODate): string => `KW ${isoWeek(d).week}`;
-export const dayCount = (n: number): string => `${n} ${n === 1 ? 'Tag' : 'Tage'}`;
+/** 5.5 → '5,5' */
+export const num = (n: number): string => String(n).replace('.', ',');
+export const dayCount = (n: number): string => `${num(n)} ${n === 1 ? 'Tag' : 'Tage'}`;
 
 /** Versteht '7:30', '7,5', '7.5' und '7'. Liefert Minuten oder null. */
 export function parseDuration(text: string): number | null {
@@ -51,6 +53,10 @@ export const KIND_LABEL: Record<Kind, string> = {
   feiertag: 'Feiertag',
 };
 
+/** 'Urlaub', '½ Feiertag' oder '½ Feiertag + ½ Urlaub' */
+export const kindLabel = (kind: Kind, half: Half | null | undefined): string =>
+  half ? `½ ${KIND_LABEL[kind]}${half === 'urlaub' ? ' + ½ Urlaub' : ''}` : KIND_LABEL[kind];
+
 const STATUS_LABEL: Record<Status, string> = {
   ...KIND_LABEL,
   work: 'Arbeit',
@@ -61,13 +67,13 @@ const STATUS_LABEL: Record<Status, string> = {
 };
 
 export function statusLabel(d: DayResult): string {
+  const extra = d.weather > 0 ? ' + Schlechtwetter' : d.timeOff > 0 ? ' + Freizeitausgleich' : '';
   if (d.status === 'work') {
     const base = d.running && !d.entries.length ? 'Läuft' : 'Arbeit';
-    if (d.kind) return `${base} + ${KIND_LABEL[d.kind]}`;
-    if (d.weather > 0) return `${base} + Schlechtwetter`;
-    if (d.timeOff > 0) return `${base} + Freizeitausgleich`;
-    return base;
+    if (d.kind) return `${base} + ${kindLabel(d.kind, d.half)}${d.half ? extra : ''}`;
+    return base + extra;
   }
+  if (d.kind && d.half) return kindLabel(d.kind, d.half) + extra;
   return STATUS_LABEL[d.status];
 }
 

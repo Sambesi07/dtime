@@ -1,8 +1,8 @@
 /** Bearbeitung eines Tages: Eingaben prüfen, in Zeitstempel umrechnen und Änderungen protokollieren. */
 import { checkRange, overlaps } from './calc';
-import { hm, KIND_LABEL, nameKey } from './format';
+import { hm, kindLabel, nameKey } from './format';
 import { addDays, clock, dateOf, toUtc, type ISODate } from './time';
-import type { Change, DayRecord, Entry, Kind } from './types';
+import type { Change, DayRecord, Entry, Half, Kind } from './types';
 
 export type DraftKind = Kind | 'ausgleich' | null;
 
@@ -20,6 +20,7 @@ export interface BlockDraft {
 export interface DayDraft {
   blocks: BlockDraft[];
   kind: DraftKind;
+  half?: Half | null;
   weather: DayRecord['weather'];
   weatherMin: number;
   note: string;
@@ -77,15 +78,15 @@ export function checkBlocks(date: ISODate, blocks: BlockDraft[], others: { start
 export const describeBlock = (b: { start: number; end: number; pauseMin: number }): string =>
   `${clock(b.start)}–${clock(b.end)}, Pause ${hm(b.pauseMin)}`;
 
-const kindText = (k: DraftKind) => (k === null ? 'Arbeitstag' : k === 'ausgleich' ? 'Freizeitausgleich' : KIND_LABEL[k]);
+const kindText = (k: DraftKind, half?: Half | null) => (k === null ? 'Arbeitstag' : k === 'ausgleich' ? 'Freizeitausgleich' : kindLabel(k, half));
 const weatherText = (w: DayRecord['weather'], min: number) => (w === 'none' ? 'keins' : w === 'rest' ? 'Rest des Tages' : hm(min));
 
 /** Alle zeitrelevanten Änderungen mit altem und neuem Wert */
 export function diffDay(o: {
   at: number;
   past: boolean;
-  before: { entries: Entry[]; kind: DraftKind; weather: DayRecord['weather']; weatherMin: number };
-  after: { blocks: ResolvedBlock[]; kind: DraftKind; weather: DayRecord['weather']; weatherMin: number };
+  before: { entries: Entry[]; kind: DraftKind; half?: Half | null; weather: DayRecord['weather']; weatherMin: number };
+  after: { blocks: ResolvedBlock[]; kind: DraftKind; half?: Half | null; weather: DayRecord['weather']; weatherMin: number };
 }): Change[] {
   const out: Change[] = [];
   const log = (field: string, a: string, b: string) => {
@@ -105,7 +106,7 @@ export function diffDay(o: {
     if (nameKey(e.location) !== nameKey(b.location)) log('Arbeitsort', e.location || '–', b.location || '–');
   }
   // Erstmaliges Eintragen für heute oder später ist keine nachträgliche Änderung
-  if (o.past || o.before.kind !== null) log('Tagesart', kindText(o.before.kind), kindText(o.after.kind));
+  if (o.past || o.before.kind !== null) log('Tagesart', kindText(o.before.kind, o.before.half), kindText(o.after.kind, o.after.half));
   if (o.past || o.before.weather !== 'none') {
     log('Schlechtwetter', weatherText(o.before.weather, o.before.weatherMin), weatherText(o.after.weather, o.after.weatherMin));
   }
